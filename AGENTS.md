@@ -35,7 +35,7 @@ fixes in its `PATCHES.md` — which every repository that builds a plugin patche
 ## The crates
 
 The evidence each was extracted on: [NOTES.md § The crate rules in full](NOTES.md#the-crate-rules-in-full).
-**Nineteen crate rules, deliberately different** — count the bullets before editing this number:
+**Twenty-one crate rules, deliberately different** — count the bullets before editing this number:
 
 - `crates/ui` is **shared from day one**: design system §13 exempts the shell, theme tokens,
   typography and basic parameter controls; anything *beyond* them waits for two instruments.
@@ -64,6 +64,10 @@ The evidence each was extracted on: [NOTES.md § The crate rules in full](NOTES.
 - `crates/mxm-drum-engine` is **what the sixteen-slot drum engines share**, moved verbatim (the audit's
   O4): the kit LFO, the modulation and output frames, the trigger group, the seeds. An engine, a voice
   or anything one instrument alone uses stays with it. MSRV 1.87; its dependencies have none.
+- `crates/mxm-drum-shell` is **what the sixteen-slot drum plugins share on the plugin side**, moved
+  from their copies (2026-10-26): slot names, Resample's capture thread, handover and state machine,
+  the sample pack, and the editor's Resample, Export and name box. A capture, a frozen reader, a
+  parameter or an editor's layout stays with its instrument and enters through a trait. MSRV 1.95.
 - `crates/mxm-audio-file` and `crates/mxm-audio-file-decode` own bytes ↔ samples and nothing a
   consumer decides. **Two crates, not a feature**: the decoder holds MPL-2.0 symphonia, so an
   export-only consumer never carries it.
@@ -73,8 +77,9 @@ The evidence each was extracted on: [NOTES.md § The crate rules in full](NOTES.
   `mxm-tools` — are **not shared DSP and not an exception**: no shipped DSP moves in and none
   appears in a shipped graph (`crates/mxm-measure/AGENTS.md`'s Verification); how the three split
   the job is in NOTES.
-- `crates/mxm-xtask` is **the build tooling every repository's `xtask` shares** — bundling,
-  control-map staging, installing each bundle in the user's CLAP folder (2026-10-13) and `fetch`;
+- `crates/mxm-xtask` is **the build tooling every repository's `xtask` shares** — bundling, each
+  VST3's `moduleinfo.json`, control-map staging, installing each bundle, CLAP and VST3, in the standard plugin folders
+  (2026-10-13, 2026-10-16) and `fetch`;
   mxm-player's root `xtask` adds only `fixtures`.
 - `crates/mxm-plugin-test` is **the checks every plugin's tests share** — neither shared DSP nor
   shared interface; a `[dev-dependencies]` entry only, held by the same leak check.
@@ -96,6 +101,10 @@ The evidence each was extracted on: [NOTES.md § The crate rules in full](NOTES.
   and O2; its AGENTS lists them). An item moves here when its copies are
   byte-identical, or on the owner's ruling for one that differs; a copy that differs stays with its
   instrument. Zero dependencies, MSRV 1.87.
+- `crates/mxm-stretch` is **a recording stretched to an exact length, its pitch kept**, an
+  owner-approved exception to evidence-first extraction (2026-10-16): the creative sampler's WSOLA
+  made a whole-buffer stretch for newDAWn, its search, period track, onsets and sinc read
+  relicensed MIT by their author. Zero dependencies, MSRV 1.87.
 
 # Local Contracts
 
@@ -142,6 +151,7 @@ cargo +1.87.0 build -p <crate>          # and `test`, which is the harder floor
 | `crates/mxm-control-map` | **1.95** | Inherited, not lowered: serde alone would allow less, but every consumer (the player, the plugins' tests) is at the GUI floor and none needs lower |
 | `crates/mxm-keys` | **1.87** | Zero dependencies and no egui, so any editor or host can take it without inheriting the GUI floor. **Verified on 1.87**, library and tests |
 | `crates/mxm-part-routing` | **1.87** | Zero dependencies; framework-free part assignments, claimed-channel matching, fixed-capacity arbitration, owner matching and bounded destination transfer. **Verified on 1.87**, library and tests |
+| `crates/mxm-drum-shell` | **1.95** | nice-plug and egui: the plugin side of the drums, beside the 1.87 engine side. **Verified on 1.95**, library and tests |
 | `crates/mxm-drum-engine` | **1.87** | Its dependencies are the kit's dependency-free `mxm-dsp`, `mxm-modulation` and `mxm-rng`, so a drum DSP crate takes it without the GUI floor. **Verified on 1.87**, library and tests |
 | `crates/mxm-measure` | **1.87** | No dependency but `mxm-rng` (zero-dependency, 1.87), so every crate that measures sound can dev-depend on it without inheriting the GUI floor. **Verified on 1.87**, library and tests |
 | `crates/mxm-xtask` | **1.95** | Build tooling, inherited: it runs on the developer's toolchain, never in a plugin |
@@ -156,6 +166,7 @@ cargo +1.87.0 build -p <crate>          # and `test`, which is the harder floor
 | `crates/mxm-vst3-host` | **1.95** | Inherited, not lowered: its two consumers, MXM Player and newDAWn, are at the GUI floor |
 | `crates/mxm-rng` | **1.87** | Zero dependencies, so every DSP crate takes it without the GUI floor. **Verified on 1.87**, library and tests |
 | `crates/mxm-dsp` | **1.87** | Zero dependencies, so every DSP crate takes it without the GUI floor. **Verified on 1.87**, library and tests |
+| `crates/mxm-stretch` | **1.87** | Zero dependencies, so a DSP crate or a host takes it without the GUI floor. **Verified on 1.87**, library and tests |
 | `crates/mxm-fft` | **1.87** | `rustfft` 6.4.1 (MSRV 1.61) and `realfft` 3.5.0, pinned, so a DSP crate can take it. **Verified on 1.87**, library and tests |
 
 ## Licensing
@@ -217,15 +228,17 @@ their own shipped packages.
 | [`crates/mxm-tempo/AGENTS.md`](crates/mxm-tempo/AGENTS.md) | Tempo sync: the one sixteen-step division ladder, a control's span and direction, position → division, the clamp-never-rescale reach law, and the tempo in force |
 | [`crates/mxm-keys/AGENTS.md`](crates/mxm-keys/AGENTS.md) | The shared keyboard language's engine: physical keys, the jobs, the plain-text keymap and its refusals, held and tapped gestures and their rules, and why no keymap can take a standard shortcut |
 | [`crates/mxm-part-routing/AGENTS.md`](crates/mxm-part-routing/AGENTS.md) | Shared part assignments, claimed-channel matching, fixed-capacity arbitration, note ownership across parts, CLAP-style note-owner matching and bounded destination transfer |
+| [`crates/mxm-drum-shell/AGENTS.md`](crates/mxm-drum-shell/AGENTS.md) | What the sixteen-slot drum plugins share on the plugin side: slot names and the host's note names, Resample's capture thread, bank and state machine, the sample pack, the signals, the editor's Resample, Export and name box; the three traits a plugin implements, and what stays with each |
 | [`crates/mxm-drum-engine/AGENTS.md`](crates/mxm-drum-engine/AGENTS.md) | What the sixteen-slot drum engines share: the kit LFO, the frames, the trigger group, the seeds; and what stays with each engine |
 | [`crates/mxm-modulation-params/AGENTS.md`](crates/mxm-modulation-params/AGENTS.md) | The routing's parameter and interface half: why it is a second crate rather than a feature, removal as one parameter write with the amount left alone, rows derived from values rather than editor state, and the source as a label because a row *is* its source |
 | [`crates/mxm-measure/AGENTS.md`](crates/mxm-measure/AGENTS.md) | The measurement rulers every test and harness shares: a named computation and never a verdict, the dev-dependency-only rule and its check, the result forms, the extraction gate (its **declined register** in that folder's `NOTES.md`), and the closed-form controls that keep a shared ruler honest |
 | [`crates/mxm-control-map/AGENTS.md`](crates/mxm-control-map/AGENTS.md) | The control-map standard (`control-map.json`) and its schema — layout, instrument maps, parsing, validation and the parameter id hash — read by MXM Player and the plugins' tests |
-| [`crates/mxm-plugin-test/AGENTS.md`](crates/mxm-plugin-test/AGENTS.md) | The checks every plugin's tests share — keyboard coverage, paging, the opening size, layout-tree cards, route parameters, time readings, the bundle's name in `bundler.toml` and the words a player reads (with their word lists) — one copy for all, dev-dependency only |
-| [`crates/mxm-xtask/AGENTS.md`](crates/mxm-xtask/AGENTS.md) | The build tooling every repository's `xtask` shares: bundling through `nice_plug_xtask`, control-map staging, installing every bundle in the user's CLAP folder, and the outermost-workspace trap |
+| [`crates/mxm-plugin-test/AGENTS.md`](crates/mxm-plugin-test/AGENTS.md) | The checks every plugin's tests share — keyboard coverage, paging, the opening size, layout-tree cards, route parameters, time readings, the bundle's name in `bundler.toml`, the words a player reads (with their word lists) and the VST3 identity held to the CLAP one — one copy for all, dev-dependency only |
+| [`crates/mxm-xtask/AGENTS.md`](crates/mxm-xtask/AGENTS.md) | The build tooling every repository's `xtask` shares: bundling through `nice_plug_xtask`, each VST3's `moduleinfo.json`, control-map staging, installing every bundle, CLAP and VST3, in the standard plugin folders, and the outermost-workspace trap |
 | [`crates/mxm-audio-file/AGENTS.md`](crates/mxm-audio-file/AGENTS.md) | Writing WAV, AIFF and FLAC through established encoders: the formats and their limits, no MPL code, quantisation as a published definition equal to `mxm-measure`'s at 16 bits, refusal of non-finite samples, reported clipping, atomic writes, the 32-bit WAV size bound, the `acid` exception, and the flacenc STREAMINFO correction |
 | [`crates/mxm-audio-file-decode/AGENTS.md`](crates/mxm-audio-file-decode/AGENTS.md) | Reading audio through symphonia (MPL-2.0): the formats it reads, a second crate rather than a feature, the compiled-in notice, Great-or-Excellent components only, what is bounded and what is not, what is refused and how skipped audio is found, per-file gapless reporting, and fixtures that are our own work |
 | [`crates/ui/AGENTS.md`](crates/ui/AGENTS.md) | The shared interface foundation and its design-system contract |
+| [`crates/mxm-stretch/AGENTS.md`](crates/mxm-stretch/AGENTS.md) | A recording stretched to an exact length, its pitch kept: the sampler's WSOLA offline, its cases in order, attacks read once, no ramps, every input-sized buffer fallible, and what was relicensed from the sampler |
 | [`crates/mxm-editor/AGENTS.md`](crates/mxm-editor/AGENTS.md) | The plugin editor's window: create, the app and its lifecycle, the `Panel` each plugin implements |
 | [`crates/mxm-preset/AGENTS.md`](crates/mxm-preset/AGENTS.md) | Shared preset format, library, browser, identity, authored-model Init and durable-content transaction |
 | [`crates/mxm-params/AGENTS.md`](crates/mxm-params/AGENTS.md) | `ErasedParam` and the step laws, the collection's one parameter binding, and the shared value text |
@@ -233,5 +246,5 @@ their own shipped packages.
 | [`crates/mxm-fft/AGENTS.md`](crates/mxm-fft/AGENTS.md) | The one FFT: its conventions, planning ahead and allocation-free execution, the scoped hardware flush of subnormals, determinism, and the finding that planning cannot fail cleanly |
 | [`crates/mxm-rng/AGENTS.md`](crates/mxm-rng/AGENTS.md) | The five pseudo-random generators: bit-exact for ever, seeding and mappings left to the consumer, the zero-seed rule, the exact laws and the two kept inexact ones |
 | [`crates/mxm-dsp/AGENTS.md`](crates/mxm-dsp/AGENTS.md) | The shared DSP primitives: the byte-identical gate, bit-exact for ever, and which differing copies stay with their instruments |
-| [`crates/mxm-vst3-host/AGENTS.md`](crates/mxm-vst3-host/AGENTS.md) | VST3 plugins in a CLAP host: a module as an in-process CLAP entry, the CLAP-to-VST3 mapping, threads and the fixed-size block lists, embedded and floating editors, Linux's run loop, and the checks against installed plugins |
+| [`crates/mxm-vst3-host/AGENTS.md`](crates/mxm-vst3-host/AGENTS.md) | VST3 plugins in a CLAP host: a module as an in-process CLAP entry, the CLAP-to-VST3 mapping, threads and the fixed-size block lists, embedded and floating editors, Linux's run loop, a bundle's `moduleinfo.json`, and the checks against installed plugins |
 | [`docs/AGENTS.md`](docs/AGENTS.md) | The normative design system and control map, the plugin conventions, the measured `mxm-measure` page, and the filter, oscillator and modulation theory |

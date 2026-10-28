@@ -11,7 +11,8 @@ use mxm_params::ErasedParam;
 ///
 /// **Still 1 with the `category` field**: a file without it reads as *Uncategorised*, and an older
 /// build ignores the field, so neither direction needs refusing. A version moves when a file an
-/// older build read would be *wrong*, not merely poorer.
+/// older build read would be *wrong*, not merely poorer. `mxm-xtask`'s presets check holds the
+/// same number, refusing a factory file of another before the build.
 pub const SCHEMA_VERSION: u32 = 1;
 
 /// The extension a saved preset takes.
@@ -31,7 +32,8 @@ const COMMENT: &str = "`v` is the value and is authoritative. `text` is this plu
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Origin {
-    /// Compiled into the plugin. Cannot be written at any price.
+    /// Installed with the plugin, in its factory folder ([`crate::factory_dir`]), and
+    /// trusted for being there. Cannot be written at any price.
     Factory,
     /// A file in the user's own presets directory — the bank called *My presets*.
     User,
@@ -373,13 +375,16 @@ mod tests {
         fn clap_id(&self) -> &'static str {
             self.0.clap_id()
         }
+        fn version(&self) -> &'static str {
+            self.0.version()
+        }
         fn parameters(&self) -> Vec<(&'static str, &dyn ErasedParam)> {
             self.0.parameters()
         }
         fn identity(&self) -> &std::sync::RwLock<crate::PresetIdentity> {
             self.0.identity()
         }
-        fn factory_files(&self) -> &'static [(&'static str, &'static str)] {
+        fn factory_files(&self) -> Vec<(String, String)> {
             self.0.factory_files()
         }
         fn is_source_owned(&self, id: &str) -> bool {
@@ -396,13 +401,16 @@ mod tests {
         fn clap_id(&self) -> &'static str {
             self.0.clap_id()
         }
+        fn version(&self) -> &'static str {
+            self.0.version()
+        }
         fn parameters(&self) -> Vec<(&'static str, &dyn ErasedParam)> {
             self.0.parameters()
         }
         fn identity(&self) -> &std::sync::RwLock<crate::PresetIdentity> {
             self.0.identity()
         }
-        fn factory_files(&self) -> &'static [(&'static str, &'static str)] {
+        fn factory_files(&self) -> Vec<(String, String)> {
             self.0.factory_files()
         }
         fn is_instance_setting(&self, id: &str) -> bool {
@@ -440,13 +448,16 @@ mod tests {
         fn clap_id(&self) -> &'static str {
             self.0.clap_id()
         }
+        fn version(&self) -> &'static str {
+            self.0.version()
+        }
         fn parameters(&self) -> Vec<(&'static str, &dyn ErasedParam)> {
             self.0.parameters()
         }
         fn identity(&self) -> &std::sync::RwLock<crate::PresetIdentity> {
             self.0.identity()
         }
-        fn factory_files(&self) -> &'static [(&'static str, &'static str)] {
+        fn factory_files(&self) -> Vec<(String, String)> {
             self.0.factory_files()
         }
         fn is_factory_preserved(&self, id: &str) -> bool {

@@ -24,13 +24,70 @@ pub fn factory(instrument: &dyn Instrument) -> Vec<Preset> {
     all
 }
 
+/// The file in a factory folder that gives its presets' order: one file name a line.
+pub const ORDER_FILE: &str = "order.txt";
+
+/// Where the factory presets installed for the plugin `clap_id` at `version` are
+/// (`ops/plans/plan-external-presets.md` in the workspace): `mxm/<clap id>/factory/<version>/` under
+/// the platform's local data directory, where the collection's impulse responses are too. One
+/// folder per version, so each installed version reads the set it shipped with (the owner,
+/// 2026-10-28). `None` where the platform has no local data directory.
+pub fn factory_dir(clap_id: &str, version: &str) -> Option<PathBuf> {
+    factory_dir_under(dirs::data_local_dir(), clap_id, version)
+}
+
+/// [`factory_dir`] under `data_local`, the platform's local data directory.
+pub fn factory_dir_under(
+    data_local: Option<PathBuf>,
+    clap_id: &str,
+    version: &str,
+) -> Option<PathBuf> {
+    data_local.map(|dir| dir.join("mxm").join(clap_id).join("factory").join(version))
+}
+
+/// The preset files in a factory folder, `(file name, json)`, in the order its [`ORDER_FILE`]
+/// gives; a file it doesn't name follows in name order, and one it names that isn't there is
+/// passed over. A missing folder is none, and a file that can't be read is passed over: every
+/// shipped file is held to parsing by its plugin's tests and by the bundle's check.
+pub fn read_factory_dir(dir: &Path) -> Vec<(String, String)> {
+    let Ok(read) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut names: Vec<String> = read
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| {
+            path.is_file() && path.extension().and_then(|e| e.to_str()) == Some(EXTENSION)
+        })
+        .filter_map(|path| Some(path.file_name()?.to_str()?.to_owned()))
+        .collect();
+    names.sort();
+    let order: Vec<String> = std::fs::read_to_string(dir.join(ORDER_FILE))
+        .map(|text| {
+            text.lines()
+                .map(str::trim)
+                .filter(|line| !line.is_empty())
+                .map(str::to_owned)
+                .collect()
+        })
+        .unwrap_or_default();
+    let position = |name: &String| order.iter().position(|listed| listed == name);
+    // Stable, so what the order doesn't name keeps its name order, after what it does.
+    names.sort_by_key(|name| position(name).map_or((1, 0), |at| (0, at)));
+    names
+        .into_iter()
+        .filter_map(|name| {
+            let json = std::fs::read_to_string(dir.join(&name)).ok()?;
+            Some((name, json))
+        })
+        .collect()
+}
+
 /// Where a user's presets live, under the platform config directory, namespaced by the plugin's id
 /// so another instrument's presets cannot appear in this one's list.
 ///
-/// Not beside the `.clap`: a plugin instance is never handed the path its bundle was loaded from,
-/// and a directory next to a bundle is not part of it on every platform — copy the `.clap` alone and
-/// the sounds are gone. Compiled-in factory presets are as portable as the code; a user's own live
-/// where the rest of this collection's settings do.
+/// Not in the factory folder ([`factory_dir`]), which an install replaces: a user's own must
+/// survive every install. They live where the rest of this collection's settings do.
 pub fn user_root(clap_id: &str) -> Option<PathBuf> {
     dirs::config_dir().map(|dir| dir.join("mxm").join(clap_id).join("presets"))
 }
@@ -172,7 +229,8 @@ pub struct Entry {
     pub found: bool,
 }
 
-/// **A factory preset found at run time rather than compiled in** — mxm-fx-convolution's impulse
+/// **A factory preset the plugin finds itself rather than a file of its installed set** —
+/// mxm-fx-convolution's impulse
 /// files, one preset per file in the collection's impulses folder (the owner, 2026-09-28: *what is
 /// in that folder is the default presets*). The plugin scans and hands the list over
 /// ([`Library::with_found`]); the library never looks anywhere itself, as its root is injected.
@@ -223,7 +281,7 @@ impl Library {
         }
     }
 
-    /// This library with factory presets found at run time, listed after the compiled set as
+    /// This library with factory presets the plugin found itself, listed after the installed set as
     /// [`Origin::Factory`] under their folders ([`Found`]).
     #[must_use]
     pub fn with_found(mut self, found: Vec<Found>) -> Self {
@@ -250,8 +308,8 @@ impl Library {
             .then_some("this system has no config directory, so presets cannot be saved here")
     }
 
-    /// The directory a preset of `origin` lives in. `None` for the factory, which has no files, and
-    /// for a library with no root.
+    /// The directory a preset of `origin` lives in. `None` for the factory, whose folder is the
+    /// install's and is never written, and for a library with no root.
     pub fn dir_for(&self, origin: &Origin) -> Option<PathBuf> {
         let root = self.root.as_ref()?;
         match origin {
@@ -325,7 +383,7 @@ impl Library {
         banks
     }
 
-    /// Every factory preset — the compiled set, then any [`Found`] — then the user's own, then each
+    /// Every factory preset — the installed set, then any [`Found`] — then the user's own, then each
     /// bank's, each group in name order.
     ///
     /// A missing directory is not an error — it is an empty list, which is what a fresh install
@@ -677,7 +735,7 @@ pub fn is_favourite(favourites: &BTreeSet<String>, name: &str, origin: &Origin) 
 ///
 /// **Per-person state, beside the presets rather than inside them.** A favourite is a fact about
 /// somebody's setup, not about the sound: a `favourite` field in a preset would arrive on another
-/// machine carrying somebody else's stars, and a factory preset — compiled in and immutable —
+/// machine carrying somebody else's stars, and a factory preset — installed and immutable —
 /// could never be starred at all.
 ///
 /// A missing or unreadable file is **no favourites**, never an error: nothing here is worth
@@ -717,6 +775,64 @@ pub(crate) mod tests {
     use super::*;
     use crate::Category;
     use crate::testing::{CLAP_ID, FACTORY, TestInstrument};
+
+    #[test]
+    fn a_factory_folder_is_read_in_its_order_then_by_name() {
+        let dir = std::env::temp_dir().join(format!(
+            "mxm-preset-order-{}-{}",
+            std::process::id(),
+            next_temp_serial()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        for name in ["a.json", "b.json", "c.json"] {
+            std::fs::write(dir.join(name), "{}").unwrap();
+        }
+        std::fs::write(dir.join("notes.txt"), "not a preset").unwrap();
+        std::fs::write(
+            dir.join(ORDER_FILE),
+            "c.json
+
+missing.json
+b.json
+",
+        )
+        .unwrap();
+        let names = |dir: &Path| -> Vec<String> {
+            read_factory_dir(dir)
+                .into_iter()
+                .map(|(name, _)| name)
+                .collect()
+        };
+        assert_eq!(names(&dir), ["c.json", "b.json", "a.json"]);
+        std::fs::remove_file(dir.join(ORDER_FILE)).unwrap();
+        assert_eq!(
+            names(&dir),
+            ["a.json", "b.json", "c.json"],
+            "no order: by name"
+        );
+        assert!(names(&dir.join("missing")).is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_factory_folder_is_the_versions_own_under_the_local_data_directory() {
+        let base = PathBuf::from("data-local");
+        assert_eq!(
+            factory_dir_under(Some(base.clone()), "dk.mxm.mxm-mono-01", "1.2.0"),
+            Some(
+                base.join("mxm")
+                    .join("dk.mxm.mxm-mono-01")
+                    .join("factory")
+                    .join("1.2.0")
+            )
+        );
+        assert_ne!(
+            factory_dir_under(Some(base.clone()), "dk.mxm.mxm-mono-01", "1.2.0"),
+            factory_dir_under(Some(base), "dk.mxm.mxm-mono-01", "1.3.0"),
+            "each version has its own"
+        );
+        assert_eq!(factory_dir_under(None, "dk.mxm.mxm-mono-01", "1.2.0"), None);
+    }
 
     /// A library rooted in a fresh temporary directory, removed when the test ends.
     ///
@@ -791,7 +907,7 @@ pub(crate) mod tests {
     #[test]
     fn favourites_live_beside_the_presets_and_not_inside_them() {
         // A favourite is a fact about somebody's setup, not about the sound. Inside the file it
-        // would travel with a copied preset — and a factory preset, compiled in and immutable,
+        // would travel with a copied preset — and a factory preset, installed and immutable,
         // could never be starred at all.
         let instrument = TestInstrument::new();
         let sandbox = Sandbox::new("favourites");
@@ -882,7 +998,7 @@ pub(crate) mod tests {
     #[test]
     fn a_missing_directory_is_an_empty_list_and_not_an_error() {
         // What a fresh install looks like. The factory presets are still there, because they are
-        // compiled in rather than read from anywhere.
+        // the instrument's own set, not files in the user's directory.
         let instrument = TestInstrument::new();
         let sandbox = Sandbox::new("missing");
         let entries = sandbox.library.list(&instrument);

@@ -1214,7 +1214,8 @@ pub fn apply_preset_checked(
 }
 
 /// Apply with trusted library provenance. An origin-less call remains strict so a JSON file cannot
-/// promote itself to factory status; only the compiled-in library entry supplies `Factory` here.
+/// promote itself to factory status; only an entry from the installed factory folder supplies
+/// `Factory` here.
 pub fn apply_preset_checked_from(
     instrument: &dyn Instrument,
     setter: &ParamSetter<'_>,
@@ -1231,7 +1232,7 @@ pub fn apply_preset_checked_from(
 /// CLAP may apply GUI-authored parameter events on a later process or flush call. Reading the live
 /// atomics immediately after emitting the gestures therefore captures the patch being replaced,
 /// not the preset being loaded.
-fn apply_preset_checked_from_with_baseline(
+pub(crate) fn apply_preset_checked_from_with_baseline(
     instrument: &dyn Instrument,
     setter: &ParamSetter<'_>,
     preset: &Preset,
@@ -1423,7 +1424,7 @@ mod tests {
 
     /// **Presets found in a folder are factory presets filed under their folder** (the owner,
     /// 2026-09-28: mxm-fx-convolution's impulse files are its factory set, and their folders its
-    /// categories): listed after the compiled set as Factory, a row per folder after the
+    /// categories): listed after the installed set as Factory, a row per folder after the
     /// categories, a folder's row showing exactly its presets, and none of them counted under its
     /// own `Category` as well. One found outside any folder is filed by its category as before.
     #[test]
@@ -1593,13 +1594,16 @@ mod tests {
         fn clap_id(&self) -> &'static str {
             self.inner.clap_id()
         }
+        fn version(&self) -> &'static str {
+            self.inner.version()
+        }
         fn parameters(&self) -> Vec<(&'static str, &dyn mxm_params::ErasedParam)> {
             self.inner.parameters()
         }
         fn identity(&self) -> &std::sync::RwLock<crate::PresetIdentity> {
             self.inner.identity()
         }
-        fn factory_files(&self) -> &'static [(&'static str, &'static str)] {
+        fn factory_files(&self) -> Vec<(String, String)> {
             self.inner.factory_files()
         }
         fn validate_preset_state(&self, _state: Option<&serde_json::Value>) -> Result<(), String> {

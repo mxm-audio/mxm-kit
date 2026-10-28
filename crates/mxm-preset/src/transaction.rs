@@ -555,6 +555,9 @@ mod tests {
             fn clap_id(&self) -> &'static str {
                 self.inner.clap_id()
             }
+            fn version(&self) -> &'static str {
+                self.inner.version()
+            }
 
             fn parameters(&self) -> Vec<(&'static str, &dyn mxm_params::ErasedParam)> {
                 self.inner.parameters()
@@ -575,7 +578,7 @@ mod tests {
                 self.inner.identity()
             }
 
-            fn factory_files(&self) -> &'static [(&'static str, &'static str)] {
+            fn factory_files(&self) -> Vec<(String, String)> {
                 self.inner.factory_files()
             }
         }
@@ -668,13 +671,16 @@ mod tests {
         fn clap_id(&self) -> &'static str {
             self.0.clap_id()
         }
+        fn version(&self) -> &'static str {
+            self.0.version()
+        }
         fn parameters(&self) -> Vec<(&'static str, &dyn mxm_params::ErasedParam)> {
             self.0.parameters()
         }
         fn identity(&self) -> &std::sync::RwLock<crate::PresetIdentity> {
             self.0.identity()
         }
-        fn factory_files(&self) -> &'static [(&'static str, &'static str)] {
+        fn factory_files(&self) -> Vec<(String, String)> {
             self.0.factory_files()
         }
         fn is_instance_setting(&self, id: &str) -> bool {

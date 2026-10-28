@@ -224,6 +224,17 @@ implementations is non DRY"*. It owns the conventions: an unnormalised forward, 
 planning ahead, execution with caller scratch that allocates nothing, and a scoped hardware flush of
 subnormals.
 
+**`crates/mxm-stretch`** is an owner-approved exception to evidence-first extraction (2026-10-16).
+newDAWn needed its recordings to follow the song's tempo, its pitch kept, and the owner chose the
+collection's WSOLA, the creative sampler's Stretch, then asked "Should it not be a shared crate?".
+The sampler's reader couldn't serve as it was: it reads one sample at a time inside its voice,
+rounds even its clean setting to 16 bits, ramps every note in and goes no faster than twice. So
+its splice search, period track, onset detector and sinc read moved here and the reader around
+them was made offline; the owner, the sampler's only author, relicensed them MIT ("Relicense into
+kit"). What a whole buffer allows is the crate's own: no head reads past the next onset before its
+place, so an attack is read once, from its first frame. A release build stretched a stereo
+drum loop of 10 s at 44.1 kHz in 31 to 42 ms (2026-10-16).
+
 **`crates/mxm-vst3-host`** is an owner-approved exception to evidence-first extraction
 (2026-10-09: "We need VST3 support ourselves in the player and daw"): a `.vst3` module offered as
 an in-process CLAP plugin entry, so MXM Player and newDAWn host VST3 through the CLAP code they
@@ -282,6 +293,23 @@ passed in through `PartPolicy` and `ResolveFlags`, as that crate's policy-neutra
 the plugins keep the CLAP translation and its ranges, the priority order, the strike reduction and
 which strike sounds, the chromatic offset and the response to a flood. The plan is
 `ops/plans/plan-drum-shared.md` in the workspace.
+
+**`crates/mxm-drum-shell`** (2026-10-26; the owner: "model drums and drum machine be refactored
+to share more code?", then "yes, commit it and start"). `mxm-model-drums` took the drum machine's
+slot names and Resample on 2026-10-26, and every fix to them that day went into both. Measured on
+the two plugins (`40d26c9` and `69b8207`), their names normalised: `slot_names.rs` 513 and 511 lines,
+28 differing; `capture_bank.rs` 316 and 313, 19; `capture_worker.rs` 729 and 642, 193 (model drums'
+library handover, the live controls' fields, the tests' kits); `pack.rs` 695 and 723, 230 (the
+one-shot render, the label, a manifest paragraph); the Resample and audition telemetry, the same;
+the editor's thirteen Export, Resample and name-box functions, 257 lines each, 10 differing (the
+parameter type); `service_captures` and `refresh_captures`, 12 differing. Each moved, its
+differences behind `DrumSlots`, `Capturer` and `OneShots`. The capture trait also carries what a
+plugin's engine and kit must do (install, frozen, a kit's engage and rate), because a plugin may
+not implement this crate's trait on its DSP crate's types. Not moved: the frozen readers, which
+differ (the drum machine reads its rate every frame, four readers, a cut hit ends; model drums
+fixes it at the strike, thirteen readers, a cut hit fades); a third consumer, mxm-sample-drums
+(in the workspace's `ops/notes/synths.md`, not started), is what would show a shared sample
+voice's shape. The plan is `ops/plans/plan-drum-shell.md` in the workspace.
 
 ## Why every MSRV floor is compiled against
 
