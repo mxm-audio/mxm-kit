@@ -11,7 +11,7 @@
 //! the start of its next block. A parameter's CLAP modulation is added to its value there, so the
 //! processor hears value plus modulation while the controller keeps showing the value.
 
-use crate::component::{Component, Layout};
+use crate::component::{Bus, Component, Layout};
 use crate::events::{EventList, note_off, note_on, poly_pressure};
 use crate::gui::Editor;
 use crate::handler::{Edit, HandlerState};
@@ -21,6 +21,10 @@ use crate::strings::{from_utf16, to_string128};
 use clack_extensions::audio_ports::{
     AudioPortFlags, AudioPortInfo, AudioPortInfoWriter, AudioPortRescanFlags, AudioPortType,
     HostAudioPorts, PluginAudioPorts, PluginAudioPortsImpl,
+};
+use clack_extensions::audio_ports_config::{
+    AudioPortConfigWriter, AudioPortsConfiguration, HostAudioPortsConfig, MainPortInfo,
+    PluginAudioPortsConfig, PluginAudioPortsConfigImpl,
 };
 use clack_extensions::gui::PluginGui;
 use clack_extensions::latency::{HostLatency, PluginLatency, PluginLatencyImpl};
@@ -88,7 +92,12 @@ impl Plugin for Vst3Plugin {
     type Shared<'a> = Shared<'a>;
     type MainThread<'a> = MainThread<'a>;
 
-    fn declare_extensions(builder: &mut PluginExtensions<Self>, _shared: Option<&Shared<'_>>) {
+    fn declare_extensions(builder: &mut PluginExtensions<Self>, shared: Option<&Shared<'_>>) {
+        // Only a plugin with aux outputs has configurations to offer; any other looks as it
+        // always has, with a static layout.
+        if shared.is_some_and(|shared| shared.configurable.load(Ordering::Acquire)) {
+            builder.register::<PluginAudioPortsConfig>();
+        }
         builder
             .register::<PluginAudioPorts>()
             .register::<PluginNotePorts>()
@@ -112,6 +121,9 @@ pub(crate) struct Shared<'a> {
     pub(crate) name: String,
     /// An instrument's audio input is not offered (see [`offered`]).
     instrument: bool,
+    /// Whether `audio-ports-config` is offered (`Layout::has_configurations`), kept with the
+    /// layout for `declare_extensions`, which sees only this part.
+    configurable: AtomicBool,
     /// The processor's tail, read on the main thread at activation, for `tail.get` on the audio
     /// thread, which VST3 does not allow to ask.
     tail: AtomicU32,
@@ -136,6 +148,23 @@ fn offered(mut layout: Layout, instrument: bool) -> Layout {
     layout
 }
 
+/// The CLAP id of the port output bus `bus` is offered as, `main` being the main output bus.
+///
+/// It is the bus's VST3 index, the one identity VST3 gives a bus (`activateBus` and the process
+/// data address it by it), so the same bus has the same id every time the plugin loads with the
+/// same buses: never its name, nor its place among the ports offered, which a bus left out would
+/// shift. The main bus keeps 0, as it always has; were it not the first bus, the first takes the
+/// main bus's index, so no two ports share an id. A host stores these ids in projects (newDAWn's
+/// tracks fed from a port): never change the rule.
+fn output_port_id(bus: usize, main: Option<usize>) -> u32 {
+    let id = match main {
+        Some(main) if bus == main => 0,
+        Some(main) if bus == 0 => main,
+        _ => bus,
+    };
+    id as u32
+}
+
 fn error(message: String) -> PluginError {
     PluginError::Error(message.into())
 }
@@ -158,8 +187,8 @@ pub(crate) fn create<'a>(
     // SAFETY: on the main thread, as CLAP `init` is.
     let vst =
         unsafe { Component::create(module, class, &host_name, handler.clone()) }.map_err(error)?;
-    // SAFETY: on the main thread, inactive.
-    let layout = offered(unsafe { vst.layout() }, class.is_instrument());
+    // SAFETY: on the main thread, inactive. A plugin starts with all its outputs.
+    let layout = offered(unsafe { vst.layout(false) }, class.is_instrument());
     let params = match &vst.controller {
         // SAFETY: on the main thread.
         Some(controller) => unsafe { read_params(controller) },
@@ -171,6 +200,7 @@ pub(crate) fn create<'a>(
         handler,
         name: class.name.clone(),
         instrument: class.is_instrument(),
+        configurable: AtomicBool::new(layout.has_configurations()),
         tail: AtomicU32::new(0),
         active: AtomicBool::new(false),
     };
@@ -279,8 +309,13 @@ impl<'a> MainThread<'a> {
             }
         } else {
             if has(kIoChanged) || has(kReloadComponent) {
-                // SAFETY: on the main thread, inactive.
-                self.layout = offered(unsafe { self.shared.vst.layout() }, self.shared.instrument);
+                let was_configurable = self.relayout();
+                if (was_configurable || self.layout.has_configurations())
+                    && let Some(configs) =
+                        self.host.shared().get_extension::<HostAudioPortsConfig>()
+                {
+                    configs.rescan(&mut self.host);
+                }
                 if let Some(ports) = self.host.shared().get_extension::<HostAudioPorts>() {
                     ports.rescan(&mut self.host, AudioPortRescanFlags::LIST);
                 }
@@ -302,8 +337,7 @@ impl<'a> MainThread<'a> {
             if has(kIoTitlesChanged)
                 && let Some(ports) = self.host.shared().get_extension::<HostAudioPorts>()
             {
-                // SAFETY: on the main thread, inactive.
-                self.layout = offered(unsafe { self.shared.vst.layout() }, self.shared.instrument);
+                self.relayout();
                 ports.rescan(&mut self.host, AudioPortRescanFlags::NAMES);
             }
         }
@@ -321,6 +355,17 @@ impl<'a> MainThread<'a> {
         {
             params.rescan(&mut self.host, ParamRescanFlags::VALUES);
         }
+    }
+
+    /// Reads the buses again, keeping the configuration selected; says whether configurations
+    /// were offered before.
+    fn relayout(&mut self) -> bool {
+        // SAFETY: on the main thread, inactive (the caller's).
+        let layout = unsafe { self.shared.vst.layout(self.layout.main_only) };
+        self.layout = offered(layout, self.shared.instrument);
+        self.shared
+            .configurable
+            .swap(self.layout.has_configurations(), Ordering::AcqRel)
     }
 
     fn reread_params(&mut self) {
@@ -360,36 +405,131 @@ impl<'a> PluginMainThread<'a, Shared<'a>> for MainThread<'a> {
 
 impl PluginAudioPortsImpl for MainThread<'_> {
     fn count(&mut self, is_input: bool) -> u32 {
-        let main = if is_input {
-            self.layout.main_input
+        if is_input {
+            u32::from(self.layout.main_input.is_some())
         } else {
-            self.layout.main_output
-        };
-        u32::from(main.is_some())
+            self.layout.output_ports().count() as u32
+        }
     }
 
     fn get(&mut self, index: u32, is_input: bool, writer: &mut AudioPortInfoWriter) {
-        let (buses, main) = if is_input {
-            (&self.layout.inputs, self.layout.main_input)
+        let layout = &self.layout;
+        let (buses, main, bus) = if is_input {
+            let bus = layout.main_input.filter(|_| index == 0);
+            (&layout.inputs, layout.main_input, bus)
         } else {
-            (&self.layout.outputs, self.layout.main_output)
+            let bus = layout.output_ports().nth(index as usize);
+            (&layout.outputs, layout.main_output, bus)
         };
-        let Some(bus) = main.filter(|_| index == 0).map(|main| &buses[main]) else {
+        let Some(bus_index) = bus else {
             return;
         };
-        let name = if bus.name.is_empty() {
+        let bus = &buses[bus_index];
+        let is_main = Some(bus_index) == main;
+        let unnamed;
+        let name = if !bus.name.is_empty() {
+            bus.name.as_str()
+        } else if is_main {
             if is_input { "Input" } else { "Output" }
         } else {
-            &bus.name
+            unnamed = format!("Output {}", bus_index + 1);
+            &unnamed
         };
         writer.set(&AudioPortInfo {
-            id: ClapId::new(0),
+            id: ClapId::new(if is_input {
+                0
+            } else {
+                output_port_id(bus_index, main)
+            }),
             name: name.as_bytes(),
             channel_count: bus.channels,
-            flags: AudioPortFlags::IS_MAIN,
+            flags: if is_main {
+                AudioPortFlags::IS_MAIN
+            } else {
+                AudioPortFlags::empty()
+            },
             port_type: AudioPortType::from_channel_count(bus.channels),
             in_place_pair: None,
         });
+    }
+}
+
+/// A configuration offered to a host (`audio-ports-config`).
+struct Configuration {
+    id: u32,
+    name: &'static str,
+    main_only: bool,
+}
+
+/// What a plugin with aux outputs offers: all its outputs first, as it starts, then its main
+/// output alone, for a host that takes one output port (MXM Player), as the CLAP drum machine
+/// offers its stereo-only layout second. A host may store an id: never change one.
+const CONFIGURATIONS: [Configuration; 2] = [
+    Configuration {
+        id: 0,
+        name: "All outputs",
+        main_only: false,
+    },
+    Configuration {
+        id: 1,
+        name: "Main only",
+        main_only: true,
+    },
+];
+
+/// The configurations `layout` offers: both, or none for a plugin without aux outputs.
+fn configurations(layout: &Layout) -> &'static [Configuration] {
+    if layout.has_configurations() {
+        &CONFIGURATIONS
+    } else {
+        &[]
+    }
+}
+
+/// The configuration `layout` offers with id `id`, for `select`.
+fn configuration(layout: &Layout, id: u32) -> Option<&'static Configuration> {
+    configurations(layout)
+        .iter()
+        .find(|configuration| configuration.id == id)
+}
+
+/// `configuration` as the host reads it: its ports as `audio-ports` lists them once it is
+/// selected.
+fn describe(layout: &Layout, configuration: &Configuration) -> AudioPortsConfiguration<'static> {
+    let main = |buses: &[Bus], main: Option<usize>| {
+        main.map(|index| MainPortInfo {
+            channel_count: buses[index].channels,
+            port_type: AudioPortType::from_channel_count(buses[index].channels),
+        })
+    };
+    AudioPortsConfiguration {
+        id: ClapId::new(configuration.id),
+        name: configuration.name.as_bytes(),
+        input_port_count: u32::from(layout.main_input.is_some()),
+        output_port_count: layout.output_ports_in(configuration.main_only).count() as u32,
+        main_input: main(&layout.inputs, layout.main_input),
+        main_output: main(&layout.outputs, layout.main_output),
+    }
+}
+
+impl PluginAudioPortsConfigImpl for MainThread<'_> {
+    fn count(&mut self) -> u32 {
+        configurations(&self.layout).len() as u32
+    }
+
+    fn get(&mut self, index: u32, writer: &mut AudioPortConfigWriter) {
+        if let Some(configuration) = configurations(&self.layout).get(index as usize) {
+            writer.write(&describe(&self.layout, configuration));
+        }
+    }
+
+    fn select(&mut self, config_id: ClapId) -> Result<(), PluginError> {
+        let configuration = configuration(&self.layout, config_id.get())
+            .ok_or(PluginError::Message("no such audio ports configuration"))?;
+        self.layout.main_only = configuration.main_only;
+        // SAFETY: on the main thread, inactive, as CLAP selects (clack checks it is inactive).
+        unsafe { self.shared.vst.switch_aux_outputs(&self.layout) };
+        Ok(())
     }
 }
 
@@ -1150,7 +1290,8 @@ impl AudioProcessor<'_> {
     }
 
     /// Points the processor's buses at this block's memory: the host's input copied into the
-    /// main input bus, the host's output as the main output bus, silence everywhere else.
+    /// main input bus, each of the host's output ports as the bus it is offered for, silence
+    /// everywhere else.
     fn bind_buffers(&mut self, audio: &mut Audio, frames: u32) -> Result<(), PluginError> {
         let frames = frames as usize;
         let (host_inputs, host_outputs) = audio.raw_buffers();
@@ -1174,21 +1315,29 @@ impl AudioProcessor<'_> {
                 }
             }
         }
-        for (index, bus) in self.outputs.iter_mut().enumerate() {
+        for bus in &mut self.outputs {
             bus.use_scratch();
-            if Some(index) == self.layout.main_output
-                && let Some(buffer) = host_outputs.first()
-            {
-                if buffer.data32.is_null() {
+        }
+        // The ports in the order offered, so the host's port `port` is its buffer `port`.
+        for (port, index) in self.layout.output_ports().enumerate() {
+            let Some(buffer) = host_outputs.get(port) else {
+                break;
+            };
+            if buffer.data32.is_null() {
+                if Some(index) == self.layout.main_output {
                     return Err(PluginError::Message("the host gave no 32-bit output"));
                 }
-                for (channel, pointer) in bus.pointers.iter_mut().enumerate() {
-                    if channel < buffer.channel_count as usize {
-                        // SAFETY: the host's port has `channel_count` channels.
-                        *pointer = unsafe { *buffer.data32.add(channel) };
-                    }
+                // An extra port given no memory: its bus writes into its own, heard by no one.
+                continue;
+            }
+            for (channel, pointer) in self.outputs[index].pointers.iter_mut().enumerate() {
+                if channel < buffer.channel_count as usize {
+                    // SAFETY: the host's port has `channel_count` channels.
+                    *pointer = unsafe { *buffer.data32.add(channel) };
                 }
             }
+        }
+        for bus in &self.outputs {
             for &pointer in &bus.pointers {
                 // A processor that writes nothing leaves silence, not the last block.
                 // SAFETY: every pointer holds `frames` samples: the host's or the scratch's.
@@ -1234,26 +1383,26 @@ impl AudioProcessor<'_> {
         }
     }
 
-    /// A channel the processor flagged silent is made exactly silent, and marked constant.
+    /// A channel the processor flagged silent is made exactly silent, and marked constant, on
+    /// every port offered.
     fn mark_silence(&mut self, audio: &mut Audio, frames: u32) {
-        let Some(main) = self.layout.main_output else {
-            return;
-        };
-        let flags = self.output_headers[main].silenceFlags;
-        if flags == 0 {
-            return;
-        }
-        let mut mask = clack_plugin::process::ConstantMask::FULLY_DYNAMIC;
-        let bus = &self.outputs[main];
-        for (channel, &pointer) in bus.pointers.iter().enumerate().take(64) {
-            if flags & (1 << channel) != 0 {
-                // SAFETY: as in `bind_buffers`.
-                unsafe { std::slice::from_raw_parts_mut(pointer, frames as usize) }.fill(0.0);
-                mask.set_channel_constant(channel as u64, true);
+        for (port, index) in self.layout.output_ports().enumerate() {
+            let flags = self.output_headers[index].silenceFlags;
+            if flags == 0 {
+                continue;
             }
-        }
-        if let Some(mut port) = audio.output_port(0) {
-            port.set_constant_mask(mask);
+            let mut mask = clack_plugin::process::ConstantMask::FULLY_DYNAMIC;
+            let bus = &self.outputs[index];
+            for (channel, &pointer) in bus.pointers.iter().enumerate().take(64) {
+                if flags & (1 << channel) != 0 {
+                    // SAFETY: as in `bind_buffers`.
+                    unsafe { std::slice::from_raw_parts_mut(pointer, frames as usize) }.fill(0.0);
+                    mask.set_channel_constant(channel as u64, true);
+                }
+            }
+            if let Some(mut port) = audio.output_port(port) {
+                port.set_constant_mask(mask);
+            }
         }
     }
 }
@@ -1301,5 +1450,107 @@ impl PluginTailImpl for AudioProcessor<'_> {
             0 => TailLength::Infinite,
             frames => TailLength::from_raw(frames),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_output_port_id_is_its_bus_index_and_the_main_bus_keeps_0() {
+        // The usual layout, the main bus first: a drum machine's L+R and its slots.
+        let ids: Vec<u32> = (0..17).map(|bus| output_port_id(bus, Some(0))).collect();
+        assert_eq!(ids, (0..17).collect::<Vec<u32>>());
+        // No main bus: every bus is its index.
+        assert_eq!(output_port_id(0, None), 0);
+        assert_eq!(output_port_id(3, None), 3);
+        // A main bus that isn't first still has 0, and the first bus takes its index.
+        assert_eq!(output_port_id(2, Some(2)), 0);
+        assert_eq!(output_port_id(0, Some(2)), 2);
+        assert_eq!(output_port_id(1, Some(2)), 1);
+        assert_eq!(output_port_id(3, Some(2)), 3);
+        // Never two ports with one id, wherever the main bus is.
+        for count in 1..8 {
+            for main in (0..count).map(Some).chain([None]) {
+                let mut ids: Vec<u32> = (0..count).map(|bus| output_port_id(bus, main)).collect();
+                ids.sort_unstable();
+                ids.dedup();
+                assert_eq!(ids.len(), count, "{count} buses, main {main:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_main_output_is_the_first_port_and_the_rest_follow_in_bus_order() {
+        let layout = Layout {
+            main_output: Some(1),
+            aux_outputs: vec![0, 2, 3],
+            ..Layout::default()
+        };
+        assert_eq!(layout.output_ports().collect::<Vec<_>>(), [1, 0, 2, 3]);
+        let without_main = Layout {
+            aux_outputs: vec![0, 1],
+            ..Layout::default()
+        };
+        assert_eq!(without_main.output_ports().collect::<Vec<_>>(), [0, 1]);
+    }
+
+    fn bus(channels: u32) -> Bus {
+        Bus {
+            name: String::new(),
+            channels,
+        }
+    }
+
+    #[test]
+    fn a_plugin_with_aux_outputs_offers_all_of_them_first_then_the_main_one_alone() {
+        // A drum machine: a stereo main bus and sixteen mono slots, no input offered.
+        let mut layout = Layout {
+            outputs: std::iter::once(bus(2))
+                .chain((0..16).map(|_| bus(1)))
+                .collect(),
+            main_output: Some(0),
+            aux_outputs: (1..17).collect(),
+            ..Layout::default()
+        };
+        let offered = configurations(&layout);
+        assert_eq!(offered.len(), 2);
+        let [all, main] = [&offered[0], &offered[1]].map(|c| describe(&layout, c));
+        assert_eq!((all.id.get(), all.name), (0, &b"All outputs"[..]));
+        assert_eq!((main.id.get(), main.name), (1, &b"Main only"[..]));
+        for configuration in [&all, &main] {
+            assert_eq!(configuration.input_port_count, 0);
+            assert!(configuration.main_input.is_none());
+            let output = configuration.main_output.unwrap();
+            assert_eq!(output.channel_count, 2);
+            assert_eq!(output.port_type, Some(AudioPortType::STEREO));
+        }
+        assert_eq!((all.output_port_count, main.output_port_count), (17, 1));
+
+        // What is offered follows the selection, `select`'s, with the same ids either way.
+        assert!(configuration(&layout, 2).is_none());
+        layout.main_only = configuration(&layout, 1).unwrap().main_only;
+        assert_eq!(layout.output_ports().collect::<Vec<_>>(), [0]);
+        layout.main_only = configuration(&layout, 0).unwrap().main_only;
+        assert_eq!(
+            layout.output_ports().collect::<Vec<_>>(),
+            (0..17).collect::<Vec<_>>()
+        );
+
+        // Without aux outputs, or without a main one, there is nothing to choose.
+        let plain = Layout {
+            outputs: vec![bus(2)],
+            main_output: Some(0),
+            ..Layout::default()
+        };
+        assert!(configurations(&plain).is_empty());
+        assert!(configuration(&plain, 0).is_none());
+        let no_main = Layout {
+            outputs: vec![bus(1), bus(1)],
+            aux_outputs: vec![0, 1],
+            ..Layout::default()
+        };
+        assert!(configurations(&no_main).is_empty());
     }
 }
