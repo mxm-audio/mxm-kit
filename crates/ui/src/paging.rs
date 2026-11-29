@@ -55,6 +55,7 @@ impl Category {
 }
 
 pub mod editor;
+pub mod sheets;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Item<'a> {

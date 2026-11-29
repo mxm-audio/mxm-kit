@@ -8,8 +8,8 @@ What the collection's sixteen-slot drum plugins share on the plugin side, moved 
 `mxm-drum-machine` and `mxm-model-drums` carried (`plans/plan-drum-shell.md` in the workspace's
 ops, owner-approved 2026-10-26): each slot's name and the host's note names, Resample's capture
 thread, its handover to the audio thread and its state machine, the sample pack, the signals
-between them, and the editor's Resample, Export and name box. The evidence is in the kit's
-[`NOTES.md`](../../NOTES.md#the-crate-rules-in-full). `mxm-drum-engine` is the engine side.
+between them, and the editor's Resample, Export, name box and Kit card cell. The evidence is in the
+kit's [`NOTES.md`](../../NOTES.md#the-crate-rules-in-full). `mxm-drum-engine` is the engine side.
 
 # Ownership
 
@@ -28,9 +28,14 @@ Owns `src/` and `Cargo.toml`:
 - `src/pack.rs`: the pack's writer, its manifest, `slug`, `root`; a plugin implements `OneShots`.
 - `src/signals.rs`: `Signals`, a field of each plugin's `Telemetry`.
 - `src/editor.rs`: the app bar's pair, its `…` menu rows and status, the name box.
+- `src/kit.rs`: the Kit card's cell — its size (`cell_width`, `cell_height`, the one declared
+  `TRACE_BAND`), where its controls stand (`places`), its trace (`Trace::render`, from a strike the
+  plugin gives) rendered off the editor's frame two at a time and cached per slot (`Traces`), and
+  `show`; a plugin passes its cursor keys, hover text and model selector (`Cell`, a closure).
 
 **Does not own** a capture, a frozen reader, a model, a parameter or its ID, a preset, or an
-editor's layout: those stay with each instrument, and enter through the four traits.
+editor's layout: those stay with each instrument, and enter through the four traits (the cell's
+strike through `kit::Traces::get`'s closure, its selector through `kit::show`'s).
 
 # Local Contracts
 

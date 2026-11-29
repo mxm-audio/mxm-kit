@@ -1,5 +1,5 @@
 //! The editor's shared pieces: the app bar's Resample and Export samples (the pair, its rows in the
-//! bar's `…` menu, the export's status line), and the slot rows' name box. Each plugin's editor
+//! bar's `…` menu, the export's status line), and the slots' name box. Each plugin's editor
 //! places them; their text, sizes and behaviour are the drum machine's, shared since 2026-10-26.
 
 use std::collections::HashMap;
@@ -284,10 +284,10 @@ pub fn name_width(ui: &Ui) -> f32 {
     letters + 2.0 * ui.spacing().button_padding.x
 }
 
-/// A slot's name box, first in its row: its name (its number when it has none), a cursor stop at
-/// `key`; double-click or OPEN types a name, Enter keeps it, Escape (BACK) cancels. `entries` is
-/// the editor's typed-text state, `None` while a box is closed. Returns the closed box's response,
-/// or `None` while it is being typed in.
+/// A slot's name box, at the top left of its cell (`crate::kit`): its name (its number when it has
+/// none), a cursor stop at `key`; double-click or OPEN types a name, Enter keeps it, Escape (BACK)
+/// cancels. `entries` is the editor's typed-text state, `None` while a box is closed. Returns the
+/// closed box's response, or `None` while it is being typed in.
 pub fn name_box(
     ui: &mut Ui,
     slots: &impl DrumSlots,

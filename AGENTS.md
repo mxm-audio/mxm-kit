@@ -67,8 +67,9 @@ The evidence each was extracted on: [NOTES.md § The crate rules in full](NOTES.
 - `crates/mxm-drum-shell` is **what the sixteen-slot drum plugins share on the plugin side**, moved
   from their copies (2026-10-26): slot names, the outputs in use (written here for all three at once,
   2026-11-19), Resample's capture thread, handover and state machine,
-  the sample pack, and the editor's Resample, Export and name box. A capture, a frozen reader, a
-  parameter or an editor's layout stays with its instrument and enters through a trait. MSRV 1.95.
+  the sample pack, and the editor's Resample, Export, name box and Kit card cell (2026-11-28). A
+  capture, a frozen reader, a parameter or an editor's layout stays with its instrument and enters
+  through a trait or a closure. MSRV 1.95.
 - `crates/mxm-audio-file` and `crates/mxm-audio-file-decode` own bytes ↔ samples and nothing a
   consumer decides. **Two crates, not a feature**: the decoder holds MPL-2.0 symphonia, so an
   export-only consumer never carries it.
@@ -250,7 +251,7 @@ their own shipped packages.
 | [`crates/mxm-tempo/AGENTS.md`](crates/mxm-tempo/AGENTS.md) | Tempo sync: the one sixteen-step division ladder, a control's span and direction, position → division, the clamp-never-rescale reach law, and the tempo in force |
 | [`crates/mxm-keys/AGENTS.md`](crates/mxm-keys/AGENTS.md) | The shared keyboard language's engine: physical keys, the jobs, the plain-text keymap and its refusals, held and tapped gestures and their rules, and why no keymap can take a standard shortcut |
 | [`crates/mxm-part-routing/AGENTS.md`](crates/mxm-part-routing/AGENTS.md) | Shared part assignments, claimed-channel matching, fixed-capacity arbitration, note ownership across parts, CLAP-style note-owner matching and bounded destination transfer |
-| [`crates/mxm-drum-shell/AGENTS.md`](crates/mxm-drum-shell/AGENTS.md) | What the sixteen-slot drum plugins share on the plugin side: slot names and the host's note names, the outputs in use, Resample's capture thread, bank and state machine, the sample pack, the signals, the editor's Resample, Export and name box; the four traits a plugin implements, and what stays with each |
+| [`crates/mxm-drum-shell/AGENTS.md`](crates/mxm-drum-shell/AGENTS.md) | What the sixteen-slot drum plugins share on the plugin side: slot names and the host's note names, the outputs in use, Resample's capture thread, bank and state machine, the sample pack, the signals, the editor's Resample, Export, name box and Kit card cell; the four traits a plugin implements, and what stays with each |
 | [`crates/mxm-drum-engine/AGENTS.md`](crates/mxm-drum-engine/AGENTS.md) | What the sixteen-slot drum engines share: the kit LFO, the frames, the trigger group, the seeds; and what stays with each engine |
 | [`crates/mxm-modulation-params/AGENTS.md`](crates/mxm-modulation-params/AGENTS.md) | The routing's parameter and interface half: why it is a second crate rather than a feature, removal as one parameter write with the amount left alone, rows derived from values rather than editor state, and the source as a label because a row *is* its source |
 | [`crates/mxm-measure/AGENTS.md`](crates/mxm-measure/AGENTS.md) | The measurement rulers every test and harness shares: a named computation and never a verdict, the dev-dependency-only rule and its check, the result forms, the extraction gate (its **declined register** in that folder's `NOTES.md`), and the closed-form controls that keep a shared ruler honest |

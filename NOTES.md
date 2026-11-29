@@ -320,6 +320,15 @@ fixes it at the strike, thirteen readers, a cut hit fades); a third consumer, mx
 (in the workspace's `ops/notes/synths.md`, not started), is what would show a shared sample
 voice's shape. The plan is `ops/plans/plan-drum-shell.md` in the workspace.
 
+**The Kit card's cell joined it on 2026-11-28**, the day the drum machine's slot rows and Model
+card became a 4 × 4 grid of waveform cells and the owner asked for "that same layout for the other
+drum machines". Model drums' copy would have been the drum machine's, line for line, but for how a
+slot is struck for its trace, the trace's signature, the model selector's list and a Mute hover; so
+the cell moved before the copy was made, those four entering as a closure, two fields and a
+`Trace` the plugin renders. mxm-chaos-drums keeps its own grid: its squares draw charge and the
+flow between coupled cells, not a cell struck alone, and only its model selector became the
+cells' (`mxm_ui::control::selector_sublabel_cut`, the same caption the cell uses).
+
 ## Why every MSRV floor is compiled against
 
 **Every floor in this table has been compiled against, and a floor that has not is a guess.** Cargo

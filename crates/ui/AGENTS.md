@@ -105,6 +105,9 @@ Does **not** own labels, parameter bindings, or data. Plugins and the player sup
   compares the two — change both together. A card is sized to `reserved_height` and draws the
   natural height at its top. Measure in the body's `Ui` (`shell::body_ui`) after fonts settle; salt
   a leaf's `Ui` with its key. Paint may reach into a gap, never over another leaf or off the card.
+- **An `even` `Node::Grid`** puts a divisor of its children on every line and shares the width
+  offered between them: sixteen drum slots as 4 × 4, 2 × 8 or 1 × 16, never a ragged last line
+  (the drum machine's Kit card, 2026-11-28; `an_even_grid_puts_a_divisor_of_its_children_on_every_line`).
 
 ## Paging — [NOTES.md § Paging](NOTES.md#paging)
 
@@ -119,6 +122,14 @@ Does **not** own labels, parameter bindings, or data. Plugins and the player sup
   loops; `State` defers replacement while interaction is owned (`hold`).
 - **Reserve a row's body floor before drawing** — egui 0.36's `set_min_height` is cursor-relative.
   `ViewBar` wraps rather than shrinks and reports `ViewBarGeometry`.
+- **Grid sheets take the room a page's cards leave** (`paging::sheets`, `show_with_sheets`;
+  [NOTES.md § Grid sheets](NOTES.md#grid-sheets)): a blueprint's grid and a made-up circuit board
+  (`sheets/circuit.rs`, meaning nothing), no paper, no lettering, in `sheet_grid` and
+  `sheet_circuit`, **fainter than a card's border** (the owner, 2026-11-29;
+  `a_sheets_grid_and_circuit_are_fainter_than_a_cards_border`), framed in `border` as a card is. One to a room a card could stand in; **every room shows one 2K
+  tile, drawn once into a texture** for a scale and a theme, never shapes drawn each frame; never
+  a paging `Item`, never in `Report::visible` (its rectangles are `Report::sheets`), never a
+  widget, none while a page scrolls.
 
 ## The keyboard cursor — [NOTES.md § The keyboard cursor](NOTES.md#the-keyboard-cursor), [§ The keyboard language](NOTES.md#the-keyboard-language), [§ Reach](NOTES.md#reach)
 
@@ -197,6 +208,10 @@ Does **not** own labels, parameter bindings, or data. Plugins and the player sup
   answers), the chosen row taking the keyboard, ↑ ↓ and Enter picking; a long list's search field
   takes it, as on a click.
   `selector_sublabel` and `slider_with_source` have no consumer; one that returns owes the coverage.
+  `selector_sublabel_cut` is the sublabel captioning a picture (a drum slot's model at the foot of
+  its cell), its list grouped or not; **the one caret form that cuts its value with "…" at its
+  room**, the whole value kept in its accessible name and hover; `selector_sublabel_cut_size` is
+  its width uncut.
 - **`selector_menu` stays inside the window**: capped `ScrollArea`, scroll target set only inside
   it, search above `control::SEARCH_ABOVE` options, popup id kept.
 - `ParamView::labelled` may drop a repeated prefix (§7.1), never rename by selected source.

@@ -62,6 +62,17 @@ pub struct Tokens {
     pub mod_key_voice: Color32,
     pub mod_random: Color32,
     pub mod_performance: Color32,
+
+    /// A grid sheet's major lines (`paging::sheets`), on the canvas: a blueprint's blue grey,
+    /// **fainter than a card's `border`** so the room the cards leave never draws the eye from them
+    /// (the owner, 2026-11-29: *"more subdued than the real modules so the dont take the
+    /// attention"*). Its fine lines are 40 % of the way from the canvas to it; its frame is a
+    /// card's `border`.
+    pub sheet_grid: Color32,
+    /// A grid sheet's made-up circuit: the grid's ink in the dark theme, a shade darker in the
+    /// light (the owner, 2026-11-29: *"The dark one looks fine, but I think the componente needs to
+    /// be SLIGHTLY darker in the light one"*); fainter than a card's `border` in both.
+    pub sheet_circuit: Color32,
 }
 
 impl Tokens {
@@ -127,6 +138,9 @@ pub const DARK: Tokens = Tokens {
     mod_key_voice: Color32::from_rgb(0xA9, 0x8A, 0xFF),
     mod_random: Color32::from_rgb(0xF2, 0xB8, 0x4B),
     mod_performance: Color32::from_rgb(0x43, 0xC5, 0x9E),
+
+    sheet_grid: Color32::from_rgb(0x1E, 0x28, 0x36),
+    sheet_circuit: Color32::from_rgb(0x1E, 0x28, 0x36),
 };
 
 pub const LIGHT: Tokens = Tokens {
@@ -153,6 +167,9 @@ pub const LIGHT: Tokens = Tokens {
     mod_key_voice: Color32::from_rgb(0x77, 0x50, 0xC9),
     mod_random: Color32::from_rgb(0x9D, 0x6C, 0x00),
     mod_performance: Color32::from_rgb(0x14, 0x7D, 0x62),
+
+    sheet_grid: Color32::from_rgb(0xDC, 0xE2, 0xEA),
+    sheet_circuit: Color32::from_rgb(0xD3, 0xDA, 0xE4),
 };
 
 /// The tokens for the theme a context is currently painting in.
@@ -620,6 +637,20 @@ mod tests {
                     "{name}: text-primary on {label} is {ratio:.2}:1"
                 );
             }
+        }
+    }
+
+    #[test]
+    fn a_sheets_grid_and_circuit_are_fainter_than_a_cards_border() {
+        for (name, tokens) in [("dark", &DARK), ("light", &LIGHT)] {
+            let grid = contrast(tokens.sheet_grid, tokens.canvas);
+            let circuit = contrast(tokens.sheet_circuit, tokens.canvas);
+            let border = contrast(tokens.border, tokens.canvas);
+            assert!(
+                grid <= circuit && circuit < border,
+                "{name}: on the canvas the grid is {grid:.2}:1, the circuit {circuit:.2}:1, \
+                 a card's border {border:.2}:1"
+            );
         }
     }
 

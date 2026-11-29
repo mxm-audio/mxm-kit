@@ -613,6 +613,52 @@ wrapped height sweeps, and compact pointer/keyboard navigation through twelve pa
 at narrow widths. `plans/plan-dynamic-view-paging.md` §11 owns the review evidence; these headless
 tests do not establish native-window quality.
 
+## Grid sheets
+
+The owner, 2026-11-27, of an editor whose cards leave a window's room bare: fill it with "fake"
+modules. Of sheets that drew the instrument's signal flow as blueprints, 2026-11-29: *"I dont like
+the blueprint designs. They hold far too much visual weight. And the diagrams are just confusing.
+Remove the diagrams, keep the blueprint grids, but make it more subdued than the real modules so
+the dont take the attention."* Then, of the grid alone: *"This is much better. Give it the same
+border color as the real modules.; Can you make fake electronic circuits that just looks buzy, but
+does not mean anything. Purely for aestethice. As faint as the grid."* So a sheet is the grid and
+a made-up circuit board on the canvas, framed in a card's `border`:
+
+- **Fainter than a card's border**, measured as contrast against the canvas
+  (`a_sheets_grid_and_circuit_are_fainter_than_a_cards_border`): the cards are what the eye goes
+  to. The grid
+  keeps a blueprint's blue in its grey; its fine lines are 40 % of the way to it from the canvas,
+  so the major squares carry the grid and the fine ones only fill it.
+- **One sheet under the cards, seen through the rooms.** The grid's squares are a whole number of
+  pixels (about `SPACE_3`) and start at the window's corner, so they run on from one room to the
+  next and a room's frame may cut a square; every line is one pixel, never two at half strength.
+- **The circuit is about the grid's ink** (`sheet_circuit`; a chip's body and a via's eye the
+  canvas; `a_tile_is_drawn_in_the_sheets_inks_alone`): the grid's own in the dark theme, a shade
+  darker in the light (the owner, 2026-11-29, of the two: *"The dark one looks fine, but I think
+  the componente needs to be SLIGHTLY darker in the light one"*). Its nodes are the squares'
+  centres, so a trace runs between the grid's lines, never on one, where it would vanish.
+- **A board that wraps round** (`sheets/circuit.rs`, seeded): traces that run straight or turn by
+  45°, never cross, round the edges too
+  (`the_board_is_busy_and_its_traces_never_touch_one_another`), leave a chip's pins side by side
+  and end on pads, vias and two-pad parts. It wraps so its tile repeats without a seam.
+- **One 2K tile, drawn once, shown through every room** (the owner, 2026-11-29: *"would it save
+  cpu to just make a single 4K circuit on window open, and then just reveal parts of it? Or a 2K
+  circuit that can be tiled?"*). Measured in a release build at 2560 × 1440, the sheets drawn as
+  shapes were 6,754 of them, 0.6 ms to make and 1.4 ms to tessellate every frame, in editors that
+  repaint for their meters; the same tessellated once and kept still cost 2.2 ms a frame, egui
+  copying its 210,878 vertices into each. The grid and the circuit drawn into one image of about
+  2048 pixels a side (`TILE`), uploaded as a texture once for a scale and a theme, cost 9.2 ms when
+  the window opens and 0.002 ms a frame after: a room is a few textured rectangles, 44 vertices in
+  all (`one_tile_is_drawn_once_and_shown_by_every_room`), a texel to a pixel
+  (`a_room_shows_the_tile_a_texel_to_a_pixel`). A 4K tile would be 64 MB, the 2K one 16 MB; it
+  repeats every 2048 pixels, which a busy board hides. The tile is drawn on the processor, pixel
+  by pixel: straight and 45° lines need no smoothing, only the pads' and vias' edges get it.
+- **One sheet to a room a card could stand in** (a title and the shallowest plot, across and
+  down), so a sliver beside a row stays margin.
+- **Not interactive, and never live** (the owner, 2026-11-28: *"not interactive. They should not
+  change as you patch"*, *"They should not look like you can edit anything in them"*): no widget,
+  no hover, nothing read from the parameters or telemetry.
+
 ## What a resize costs
 
 ### What a resize costs, and the two knobs that are not on by default
