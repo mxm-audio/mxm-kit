@@ -21,6 +21,8 @@ Measured 2026-09-15:
 **Consumers (2026-09-15):** `mxm-creative-sampler` (normal dependency), and as a test-only
 dev-dependency `mxm-player` and the DSP crates whose listening demos read their files back.
 `mxm-fx-convolution` has not adopted it yet; the editor work that blocked it landed on `main` (`fda4f94`).
+**From 2026-11-29**: `Stream` for mxm-multisampler's stream crate, its reader threads streaming WAV,
+AIFF and FLAC from disk (ops' `plans/plan-mxm-multisampler.md`, P2 and P6).
 
 ## Why a second crate and not a feature
 
@@ -127,6 +129,26 @@ period late, and the first fixture set reported a false 2,205-frame lag at a cor
 Opus import, if the owner ever wants it, is `symphonia-adapter-libopus`: C, CMake on all three
 platforms, Rust 1.89, and outside the panic containment.
 
+## What a stream costs
+
+`examples/stream_cost.rs`, 2026-11-29, Linux, an i9-13900K, release build, in memory (the disk is not
+measured), 60 s of 24-bit stereo at 48 kHz read in 1,024-frame blocks:
+
+| Format | Size | A second of audio | Streams in real time, one core | A seek and its first block |
+|---|---|---|---|---|
+| FLAC | 65 % of the 24-bit size | 0.574 ms | about 1,740 | 73 µs |
+| WAV | 100 % | 0.249 ms | about 4,000 | 9 µs |
+
+**What it means for a streaming sampler**: 600 FLAC streams cost about a third of one core to decode,
+and a ten-note chord with three microphones (about 40 new streams) about 3 ms of seeks, so two reader
+threads have room to spare; FLAC costs about 2.3 times WAV's decoding and eight times its seek, the
+price of a library at two thirds of the size.
+
+**The signal matters**: a tone with noise 54 dB down, so FLAC works as it would on an acoustic
+recording. With the noise at 0.05 of full scale the encoder wrote 182 % of the raw size, and both
+costs rose (1.03 ms a second, 192 µs a seek): noise near full scale defeats FLAC's predictors, and the
+measurement then describes no real library.
+
 ## Verification status
 
 **Status (2026-09-15, Windows):** 17 unit tests and 12 fixture tests pass on stable and on 1.87; clippy
@@ -135,3 +157,5 @@ The mutation sweeps ran 1,470 decodes of mutated WAV, AIFF and FLAC and 992 of m
 and Vorbis, with **no panic** in either. Linux and macOS are not verified here.
 *Since the split (2026-10-06):* CI runs this crate's tests on Windows, macOS and Linux on every `v*`
 release tag; before a push, Linux is checked in WSL.
+**2026-11-29, Linux:** 29 unit tests (12 of them the stream's) and 12 fixture tests pass on stable and
+on 1.87; clippy is silent with `-D warnings`. Windows and macOS wait for the owner's batch.
