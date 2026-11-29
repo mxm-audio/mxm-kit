@@ -978,6 +978,11 @@ Non-negotiable, and the source of most "fine in tests, crackles in the DAW" bugs
 - No allocation, no `Vec::push`, no `format!`, no logging.
 - No locks, no `Mutex`, no blocking channels.
 - No file or network I/O. Deferred work goes through `BackgroundTask` / `AsyncExecutor`.
+- **One wait, in an offline render only** (the owner, 2026-11-29, for disk streaming): in
+  `ProcessMode::Offline` a plugin may wait for data its own reader threads are fetching, bounded by
+  a timeout; a timeout marks the render incomplete and says so (`ProcessStatus::Error`), never
+  silently. In `Realtime` and `Buffered` it never waits: late data is an underrun, counted.
+  mxm-multisampler's stream crate is the one user.
 - GUI durable-state restore is a control-thread transaction in the patched wrapper, never callback-
   deferred: it holds the plugin lock through field restore and reactivation, and restores the complete
   prior snapshot if a persistent field or activation rejects.
