@@ -361,6 +361,11 @@ fn current_fits(
 /// revision to pass: the trees are rebuilt every frame and the planner's heights with them, so a
 /// disclosure opening, a selected slot or a warning line re-plans at once, which a cache keyed on
 /// parameter values would miss (plans/plan-layout-tree.md §2.5, in the private archive).
+///
+/// **Every room the page's cards leave holds a grid sheet** ([`super::sheets`]; the owner,
+/// 2026-11-30, of the sheets: *"roll it out to all of them"*). The sheets take nothing from the
+/// layout: the plan, the cards, the [`Report`]'s cards and the keyboard's map are what the page
+/// makes without them, and a page that scrolls has none.
 pub fn show<K: std::hash::Hash + std::fmt::Debug>(
     ui: &mut Ui,
     tokens: &Tokens,
@@ -370,25 +375,9 @@ pub fn show<K: std::hash::Hash + std::fmt::Debug>(
     card: &mut dyn FnMut(&Ui, usize) -> crate::tree::Node<K>,
     leaf: &mut dyn FnMut(&mut Ui, usize, &K, Rect),
 ) -> Report {
-    show_trees(ui, tokens, items, groups, text_editing, card, leaf, false)
+    show_trees(ui, tokens, items, groups, text_editing, card, leaf)
 }
 
-/// [`show`], with a grid sheet in each room the page's cards leave ([`super::sheets`]). The sheets
-/// take nothing from the layout: the plan, the cards, the [`Report`]'s cards and the keyboard's
-/// map are what [`show`] makes of the same page.
-pub fn show_with_sheets<K: std::hash::Hash + std::fmt::Debug>(
-    ui: &mut Ui,
-    tokens: &Tokens,
-    items: &[Item<'_>],
-    groups: &[&[Key]],
-    text_editing: bool,
-    card: &mut dyn FnMut(&Ui, usize) -> crate::tree::Node<K>,
-    leaf: &mut dyn FnMut(&mut Ui, usize, &K, Rect),
-) -> Report {
-    show_trees(ui, tokens, items, groups, text_editing, card, leaf, true)
-}
-
-#[allow(clippy::too_many_arguments)]
 fn show_trees<K: std::hash::Hash + std::fmt::Debug>(
     ui: &mut Ui,
     tokens: &Tokens,
@@ -397,7 +386,6 @@ fn show_trees<K: std::hash::Hash + std::fmt::Debug>(
     text_editing: bool,
     card: &mut dyn FnMut(&Ui, usize) -> crate::tree::Node<K>,
     leaf: &mut dyn FnMut(&mut Ui, usize, &K, Rect),
-    sheets: bool,
 ) -> Report {
     let body = crate::shell::body_ui(ui);
     let trees: Vec<_> = (0..items.len()).map(|index| card(&body, index)).collect();
@@ -424,7 +412,6 @@ fn show_trees<K: std::hash::Hash + std::fmt::Debug>(
             draw: &mut draw,
             height: &mut height,
         },
-        sheets,
     )
 }
 
@@ -442,7 +429,6 @@ fn show_sheets(ui: &Ui, tokens: &Tokens, viewport: Rect, rows: &[super::sheets::
     rooms
 }
 
-#[allow(clippy::too_many_arguments)]
 fn show_source(
     ui: &mut Ui,
     tokens: &Tokens,
@@ -450,7 +436,6 @@ fn show_source(
     groups: &[&[Key]],
     text_editing: bool,
     source: &mut Source<'_>,
-    sheets: bool,
 ) -> Report {
     let mut runtime = ui
         .ctx()
@@ -684,7 +669,7 @@ fn show_source(
                 y += row_height + flow::GAP;
             }
             // The room the cards left, when the page holds still: a page that scrolls has none.
-            if sheets && !scrolling {
+            if !scrolling {
                 let room = Rect::from_min_max(content.min, viewport.max);
                 report.sheets = show_sheets(ui, tokens, room, &drawn_rows);
             }

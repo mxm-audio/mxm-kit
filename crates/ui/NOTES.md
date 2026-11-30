@@ -658,6 +658,9 @@ a made-up circuit board on the canvas, framed in a card's `border`:
 - **Not interactive, and never live** (the owner, 2026-11-28: *"not interactive. They should not
   change as you patch"*, *"They should not look like you can edit anything in them"*): no widget,
   no hover, nothing read from the parameters or telemetry.
+- **Every editor, no opting in** (the owner, 2026-11-30, of the sheets in two editors: *"roll it
+  out to all of them"*): `paging::editor::show` draws them, so an editor has them from the first
+  build on a kit that does, its own code unchanged.
 
 ## What a resize costs
 

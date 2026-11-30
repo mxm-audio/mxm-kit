@@ -297,7 +297,7 @@ fn a_held_page_draws_its_cards_at_this_frame_s_trees() {
 }
 
 /// **A grid sheet takes the room the cards leave and is reported as a sheet, never a card**:
-/// clear of every card, inside the viewport, and lettering nothing; [`editor::show`] draws none.
+/// clear of every card, inside the viewport, and lettering nothing.
 #[test]
 fn a_grid_sheet_is_placed_clear_of_the_cards_and_letters_nothing() {
     let ctx = Context::default();
@@ -308,69 +308,58 @@ fn a_grid_sheet_is_placed_clear_of_the_cards_and_letters_nothing() {
         category: Category::Generators,
         kind: "Module",
     }];
-    for with_sheets in [true, false] {
-        let mut report = None;
-        let mut words = Vec::new();
-        for _ in 0..4 {
-            let mut output = ctx.run_ui(
-                RawInput {
-                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(900.0, 500.0))),
-                    ..Default::default()
-                },
-                |ui| {
-                    let show = if with_sheets {
-                        editor::show_with_sheets
-                    } else {
-                        editor::show
-                    };
-                    report = Some(show(
-                        ui,
-                        &mxm_ui::LIGHT,
-                        &items,
-                        &[],
-                        false,
-                        &mut body,
-                        &mut |_, _, _, _| {},
-                    ));
-                },
-            );
-            words = output
-                .shapes
-                .iter()
-                .filter_map(|clipped| match &clipped.shape {
-                    egui::Shape::Text(text) => Some((
-                        text.galley.text().to_owned(),
-                        text.galley.rect.translate(text.pos.to_vec2()),
-                    )),
-                    _ => None,
-                })
-                .collect::<Vec<_>>();
-            output.textures_delta.clear();
-        }
-        let report = report.unwrap();
-        if !with_sheets {
-            assert!(report.sheets.is_empty(), "{report:?}");
-            continue;
-        }
-        assert!(!report.sheets.is_empty(), "{report:?}");
-        for sheet in &report.sheets {
-            assert!(
-                report.viewport.expand(1.0).contains_rect(*sheet),
-                "{sheet:?}"
-            );
-            for (_, card) in &report.visible {
-                assert!(!card.intersects(*sheet), "{sheet:?} on the card {card:?}");
-            }
-        }
-        assert!(
-            words.iter().any(|(word, _)| word == "Module"),
-            "the card is painted: {words:?}"
+    let mut report = None;
+    let mut words = Vec::new();
+    for _ in 0..4 {
+        let mut output = ctx.run_ui(
+            RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(900.0, 500.0))),
+                ..Default::default()
+            },
+            |ui| {
+                report = Some(editor::show(
+                    ui,
+                    &mxm_ui::LIGHT,
+                    &items,
+                    &[],
+                    false,
+                    &mut body,
+                    &mut |_, _, _, _| {},
+                ));
+            },
         );
-        for (word, rect) in &words {
-            assert!(
-                !report.sheets.iter().any(|sheet| sheet.intersects(*rect)),
-                "{word:?} is lettered on a sheet"
-            );
+        words = output
+            .shapes
+            .iter()
+            .filter_map(|clipped| match &clipped.shape {
+                egui::Shape::Text(text) => Some((
+                    text.galley.text().to_owned(),
+                    text.galley.rect.translate(text.pos.to_vec2()),
+                )),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        output.textures_delta.clear();
+    }
+    let report = report.unwrap();
+    assert!(!report.sheets.is_empty(), "{report:?}");
+    for sheet in &report.sheets {
+        assert!(
+            report.viewport.expand(1.0).contains_rect(*sheet),
+            "{sheet:?}"
+        );
+        for (_, card) in &report.visible {
+            assert!(!card.intersects(*sheet), "{sheet:?} on the card {card:?}");
         }
+    }
+    assert!(
+        words.iter().any(|(word, _)| word == "Module"),
+        "the card is painted: {words:?}"
+    );
+    for (word, rect) in &words {
+        assert!(
+            !report.sheets.iter().any(|sheet| sheet.intersects(*rect)),
+            "{word:?} is lettered on a sheet"
+        );
     }
 }

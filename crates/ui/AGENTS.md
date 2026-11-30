@@ -122,8 +122,8 @@ Does **not** own labels, parameter bindings, or data. Plugins and the player sup
   loops; `State` defers replacement while interaction is owned (`hold`).
 - **Reserve a row's body floor before drawing** — egui 0.36's `set_min_height` is cursor-relative.
   `ViewBar` wraps rather than shrinks and reports `ViewBarGeometry`.
-- **Grid sheets take the room a page's cards leave** (`paging::sheets`, `show_with_sheets`;
-  [NOTES.md § Grid sheets](NOTES.md#grid-sheets)): a blueprint's grid and a made-up circuit board
+- **Grid sheets take the room a page's cards leave**, in every editor (`paging::sheets`, drawn by
+  `paging::editor::show`; [NOTES.md § Grid sheets](NOTES.md#grid-sheets)): a blueprint's grid and a made-up circuit board
   (`sheets/circuit.rs`, meaning nothing), no paper, no lettering, in `sheet_grid` and
   `sheet_circuit`, **fainter than a card's border** (the owner, 2026-11-29;
   `a_sheets_grid_and_circuit_are_fainter_than_a_cards_border`), framed in `border` as a card is. One to a room a card could stand in; **every room shows one 2K

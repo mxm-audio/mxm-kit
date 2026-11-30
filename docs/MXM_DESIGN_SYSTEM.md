@@ -391,15 +391,15 @@ A floor derived from only one of them is a number the layout will believe and a 
   fallback only for an indivisible overflow, not for otherwise fitting multi-card pages.
 - **Nothing in the layout may depend on a position.** See §3.4: a wrapping layout has sequence, not
   places, and any rule phrased as *top*, *bottom* or *the second row* is unexpressible in it.
-- **The room the cards leave may hold a grid sheet, the one ornament** (the owner, 2026-11-29:
-  *"more subdued than the real modules so the dont take the attention"*, then a circuit that
-  *"just looks buzy, but does not mean anything. Purely for aestethice. As faint as the grid"*):
-  a blueprint's grid and a made-up circuit board on the canvas, in `sheet-grid` and
+- **The room the cards leave holds a grid sheet, the one ornament**, in every editor (the owner,
+  2026-11-29: *"more subdued than the real modules so the dont take the attention"*, then a
+  circuit that *"just looks buzy, but does not mean anything. Purely for aestethice. As faint as
+  the grid"*): a blueprint's grid and a made-up circuit board on the canvas, in `sheet-grid` and
   `sheet-circuit` (§5.1), fainter than a card's border and framed in `border` as a card is. No
   lettering, no diagram, nothing that reads a value, moves or answers the pointer. It is never a
   card: no category, no floor, no cursor stop, and the paging never sees it. `crates/ui`'s
-  `paging::sheets` draws it, an editor opting in through `show_with_sheets`
-  ([NOTES § Grid sheets](../crates/ui/NOTES.md#grid-sheets)).
+  `paging::sheets` draws it, through `paging::editor::show` (2026-11-30: *"roll it out to all of
+  them"*; [NOTES § Grid sheets](../crates/ui/NOTES.md#grid-sheets)).
 
 ---
 
