@@ -3,6 +3,9 @@
 //! the slot rows *"look like"* the kit's picture *"but still keep the functionality"*, *"the model
 //! selector should be integrated into it"*, and *"Put the buttons and selector inside the waveform
 //! drawing"*). `mxm-drum-machine` drew it first; `mxm-model-drums` took it the same day.
+//! `mxm-chaos-drums` keeps squares of its own, its cells' charge and flow, and draws its sounds'
+//! traces in them through [`Traces`] and [`paint_trace`] (the owner, 2026-11-30: *"the waveform
+//! display is a nice guide to the sound"*).
 //!
 //! A cell is sized for its top row — the slot's name box at the top left, Mute and Solo at the top
 //! right — with the model at its foot, a caption cut with "…" where the cell ends
@@ -11,7 +14,8 @@
 //! on it, selects the slot and strikes it (the owner, 2026-10-26). The waveform is the plugin's own
 //! model struck alone ([`Trace::render`]), rendered off the editor frame and cached per slot by its
 //! sound's signature ([`Traces`]); the cell's fill flashes with the slot's peak, the selected slot
-//! is outlined, and a slot not heard (muted, or another soloed) draws its trace greyed.
+//! is outlined, and a slot not heard (muted, or another soloed) draws its trace greyed. Mute, Solo
+//! and the name's plate are see-through over the waveform ([`over_trace`], [`SEE_THROUGH`]).
 //!
 //! **What stays with each plugin**: how its model is struck (the closure given to
 //! [`Traces::get`]), its sound's signature, its model selector (the closure given to [`show`]) and
@@ -29,8 +33,9 @@ use crate::editor::{name_box, name_width};
 use crate::slot_names::{self, DrumSlots};
 
 /// **The waveform's band between the cell's two rows of controls**: the one declared number of
-/// the card. The trace itself spans the whole cell, behind the controls, each control on a plate
-/// no larger than its words, so the band is where the trace is never covered.
+/// the card. The trace itself spans the whole cell, behind the controls, the name's and the
+/// model's words each on a plate no larger than they are, the name's and Mute and Solo
+/// see-through ([`SEE_THROUGH`]), so the band is where the trace is never covered.
 pub const TRACE_BAND: f32 = 20.0;
 
 /// Between two cells, across and down.
@@ -38,6 +43,28 @@ pub const GAP: f32 = SPACE_2;
 
 /// The controls' inset from the cell's edge.
 const INSET: f32 = SPACE_1;
+
+/// How strongly a cell's Mute and Solo and its name's plate cover its waveform: their fills and
+/// borders at this alpha (the owner, 2026-11-30: *"make the buttons background and border on the
+/// cells translucent? They are covering up the waveform a bit too much"*, then *"The short name is
+/// still not translucent"*). The model's plate stays whole.
+pub const SEE_THROUGH: f32 = 0.5;
+
+/// The tokens a cell's Mute and Solo are drawn with, over its waveform: every fill and border they
+/// take at [`SEE_THROUGH`], their marks and the focus ring as they are.
+#[must_use]
+pub fn over_trace(tokens: &Tokens) -> Tokens {
+    let see = |color: Color32| color.gamma_multiply(SEE_THROUGH);
+    Tokens {
+        surface_2: see(tokens.surface_2),
+        surface_3: see(tokens.surface_3),
+        selection: see(tokens.selection),
+        border: see(tokens.border),
+        border_strong: see(tokens.border_strong),
+        accent: see(tokens.accent),
+        ..*tokens
+    }
+}
 
 /// How many columns a trace has: its peaks, low and high, a column each.
 pub const BINS: usize = 96;
@@ -250,10 +277,10 @@ pub struct Cell<'a> {
     pub trace: Option<Trace>,
 }
 
-/// The plates under a cell's controls: the name's words in its box, Mute and Solo, and the
-/// model's words with their carets, as wide as the row lets them be. The name's and the model's
-/// reach the cell's edge, so no sliver of the trace shows between a plate and the edge.
-fn plates(ui: &Ui, slots: &impl DrumSlots, cell: &Cell<'_>, places: &Places) -> [Rect; 3] {
+/// The plates under a cell's words: the name's in its box, and the model's with their carets, as
+/// wide as the row lets them be. Both reach the cell's edge, so no sliver of the trace shows
+/// between a plate and the edge. Mute and Solo have none: the trace shows through them.
+fn plates(ui: &Ui, slots: &impl DrumSlots, cell: &Cell<'_>, places: &Places) -> [Rect; 2] {
     let words = |text: &str, style: egui::TextStyle| {
         let font = style.resolve(ui.style());
         ui.painter()
@@ -273,7 +300,7 @@ fn plates(ui: &Ui, slots: &impl DrumSlots, cell: &Cell<'_>, places: &Places) -> 
     let height = words(cell.model, caption).y + 2.0 * SPACE_1;
     let model = Rect::from_center_size(places.model.center(), vec2(width, height));
     let model = Rect::from_min_max(model.min, pos2(model.right(), places.model.bottom()));
-    [name, places.mute.union(places.solo), model]
+    [name, model]
 }
 
 fn mix(a: Color32, b: Color32, t: f32) -> Color32 {
@@ -282,7 +309,16 @@ fn mix(a: Color32, b: Color32, t: f32) -> Color32 {
     Color32::from_rgb(lerp(a.r(), b.r()), lerp(a.g(), b.g()), lerp(a.b(), b.b()))
 }
 
-fn paint_trace(painter: &egui::Painter, tokens: &Tokens, plot: Rect, trace: &Trace, ink: Color32) {
+/// Draws `trace` across `plot` in `ink`, over its midline: what a cell draws behind its controls,
+/// and what a drum plugin whose squares are its own (`mxm-chaos-drums`) draws in them, so every
+/// drum plugin's sound looks the same.
+pub fn paint_trace(
+    painter: &egui::Painter,
+    tokens: &Tokens,
+    plot: Rect,
+    trace: &Trace,
+    ink: Color32,
+) {
     let middle = plot.center().y;
     painter.line_segment(
         [pos2(plot.left(), middle), pos2(plot.right(), middle)],
@@ -392,11 +428,13 @@ pub fn show(
         audition(index);
     }
 
-    // Each control on a plate of the cell's fill, so the trace never runs through its words, and
-    // each plate no larger than its words, so the trace shows round them.
-    for plate in plates(ui, slots, cell, &places) {
-        ui.painter().rect_filled(plate, 2, fill);
-    }
+    // The name and the model on plates of the cell's fill, each no larger than its words, so the
+    // trace shows round them: the model's whole, so the trace never runs through its words, the
+    // name's see-through, as Mute and Solo are.
+    let [name_plate, model_plate] = plates(ui, slots, cell, &places);
+    ui.painter()
+        .rect_filled(name_plate, 2, fill.gamma_multiply(SEE_THROUGH));
+    ui.painter().rect_filled(model_plate, 2, fill);
     let child = |ui: &mut Ui, at: Rect, salt: &str, layout: egui::Layout| {
         ui.new_child(
             egui::UiBuilder::new()
@@ -420,12 +458,13 @@ pub fn show(
         *selected_slot = index;
     }
     let mut toggles = child(ui, places.mute.union(places.solo), "toggles", row);
+    let see_through = over_trace(tokens);
     let solo_clicked = toggles
         .add_enabled_ui(!text_editing, |ui| {
             let toggle = |ui: &mut Ui, toggle: &Toggle<'_>, mark: &str| {
                 mxm_params::binding::toggle_compact(
                     ui,
-                    tokens,
+                    &see_through,
                     toggle.id,
                     mark,
                     toggle.param,

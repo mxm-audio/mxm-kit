@@ -32,6 +32,9 @@ Owns `src/` and `Cargo.toml`:
   `TRACE_BAND`), where its controls stand (`places`), its trace (`Trace::render`, from a strike the
   plugin gives) rendered off the editor's frame two at a time and cached per slot (`Traces`), and
   `show`; a plugin passes its cursor keys, hover text and model selector (`Cell`, a closure).
+  Mute, Solo and the name's plate are see-through over the waveform, the model's plate whole
+  (`over_trace`, `SEE_THROUGH`; the owner, 2026-11-30). `mxm-chaos-drums` draws the same trace in squares of its own (`Traces`,
+  `paint_trace`, `over_trace`).
 
 **Does not own** a capture, a frozen reader, a model, a parameter or its ID, a preset, or an
 editor's layout: those stay with each instrument, and enter through the four traits (the cell's
