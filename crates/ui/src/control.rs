@@ -1992,6 +1992,8 @@ pub fn selector_sublabel(
         None,
         description,
         style,
+        egui::TextWrapMode::Extend,
+        None,
     )
 }
 
@@ -2025,6 +2027,53 @@ pub fn selector_inline(
         None,
         description,
         egui::TextStyle::Body,
+        egui::TextWrapMode::Extend,
+        None,
+    )
+}
+
+/// [`selector_sublabel`] whose value **ends in "…" where its room ends**: a value captioning a
+/// picture, with a long list behind it — a drum slot's model at the foot of the slot's waveform, in
+/// a cell sized for the slot's other controls (the owner, 2026-11-28: the cells *"about the same
+/// size as it was before"*, when a slot row cut its longest model names the same way). Its open
+/// menu inserts `groups`' headings when it is given them, as [`selector_grouped`]'s does. The whole
+/// value stays in its accessible name and hover; [`selector_sublabel_cut_size`] is its width uncut.
+///
+/// **Selectors given one `search` id share their search**: a query typed in one's menu is there
+/// when another's opens, so sixteen slots' model selectors assign several slots from one search,
+/// as a single selector does (clearing stays explicit).
+#[allow(clippy::too_many_arguments)]
+pub fn selector_sublabel_cut(
+    ui: &mut Ui,
+    tokens: &Tokens,
+    label: &str,
+    options: &[&str],
+    groups: Option<&[&str]>,
+    selected: &mut usize,
+    sounding: Option<usize>,
+    default_option: Option<usize>,
+    displayed: &str,
+    description: &str,
+    search: egui::Id,
+) -> bool {
+    if let Some(groups) = groups {
+        assert_eq!(options.len(), groups.len(), "one selector group per option");
+    }
+    let style = crate::typography::caption_style(ui.style());
+    selector_caret(
+        ui,
+        tokens,
+        label,
+        options,
+        selected,
+        sounding,
+        default_option,
+        displayed,
+        groups,
+        description,
+        style,
+        egui::TextWrapMode::Truncate,
+        Some(search),
     )
 }
 
@@ -2076,6 +2125,7 @@ fn selector_menu(
     tokens: &Tokens,
     anchor: Rect,
     memory_id: egui::Id,
+    search: Option<egui::Id>,
     label: &str,
     options: &[&str],
     selected: usize,
@@ -2084,6 +2134,13 @@ fn selector_menu(
     let mut memory = ui
         .data(|d| d.get_temp::<SelectorMenu>(memory_id))
         .unwrap_or_default();
+    // A shared search is the one query of every selector given its id; the rest of the memory —
+    // this opening's frames, whose keys opened it — stays this selector's own.
+    if let Some(search) = search {
+        memory.query = ui
+            .data(|d| d.get_temp::<String>(search))
+            .unwrap_or_default();
+    }
     let opening = memory.frames < 2;
     memory.frames = memory.frames.saturating_add(1);
     // §6: an option never breaks mid-word, whatever the popup's width.
@@ -2209,6 +2266,9 @@ fn selector_menu(
     if enter {
         ui.close();
     }
+    if let Some(search) = search {
+        ui.data_mut(|d| d.insert_temp(search, memory.query.clone()));
+    }
     ui.data_mut(|d| d.insert_temp(memory_id, memory));
     chosen
 }
@@ -2226,6 +2286,8 @@ fn selector_caret(
     groups: Option<&[&str]>,
     description: &str,
     style: egui::TextStyle,
+    wrap: egui::TextWrapMode,
+    search: Option<egui::Id>,
 ) -> bool {
     assert!(!options.is_empty());
     let current = options[(*selected).min(options.len() - 1)];
@@ -2246,9 +2308,11 @@ fn selector_caret(
             .color(tokens.text_secondary);
         // Never wrap: §7.1's unbreakable rule. Left to itself egui breaks mid-word, and a source
         // menu in a knob's column came out as "Oscillato" over "r 2". A word that cannot fit
-        // overflows visibly instead, which points at the column as the thing to widen.
+        // overflows visibly instead, which points at the column as the thing to widen — or, for
+        // the one caller that asks, ends in "…" at the room it was given, the whole value staying
+        // in its accessible name and hover.
         let button = egui::Button::new(text)
-            .wrap_mode(egui::TextWrapMode::Extend)
+            .wrap_mode(wrap)
             .min_size(egui::vec2(MIN_TARGET, MIN_TARGET));
         // `MenuButton::ui`'s own two steps, taken in the open: the button, then `Popup::menu` on
         // its response with the menu config `MenuButton` would have found. The popup id is still
@@ -2285,6 +2349,7 @@ fn selector_caret(
                     tokens,
                     anchor,
                     menu_memory,
+                    search,
                     label,
                     options,
                     *selected,
@@ -2483,6 +2548,8 @@ fn selector_impl(
                     groups,
                     description,
                     current_style,
+                    egui::TextWrapMode::Extend,
+                    None,
                 );
             });
         });
@@ -4101,6 +4168,18 @@ pub fn selector_size(ui: &Ui, label: &str, options: &[&str]) -> Vec2 {
     )
 }
 
+/// A [`selector_sublabel_cut`]'s size showing the widest of `shown` uncut: the value in the
+/// caption style and a caret either side, one [`MIN_TARGET`] row.
+#[must_use]
+pub fn selector_sublabel_cut_size(ui: &Ui, shown: &[&str]) -> Vec2 {
+    let caption = crate::typography::caption_style(ui.style());
+    let widest = shown
+        .iter()
+        .map(|value| text_width(ui, value, caption.clone()))
+        .fold(0.0, f32::max);
+    Vec2::new((widest + 2.0 * CARET_GUTTER).max(MIN_TARGET), MIN_TARGET)
+}
+
 /// A [`selector_caption`]'s narrowest size: [`selector_size`] with both name and value in the
 /// caption style.
 #[must_use]
@@ -5287,6 +5366,177 @@ mod tests {
         assert!(
             harness.query_by_label_contains("Range 1").is_some(),
             "the control lost the parameter's own name"
+        );
+    }
+
+    /// Uncut in a room as wide as its size says; in a narrower one, inside the room and ending in
+    /// "…", the whole value still its accessible name.
+    #[test]
+    fn a_cut_sublabel_is_as_wide_as_its_size_says_and_cuts_its_value_to_a_narrower_room() {
+        let options = ["Deep bridge kick", "Four-hundred-millisecond cymbal"];
+        let draw = |room: Option<f32>| {
+            let ctx = egui::Context::default();
+            crate::typography::apply(&ctx);
+            let (mut stated, mut drawn, mut painted) = (Vec2::ZERO, Rect::NOTHING, Vec::new());
+            for _ in 0..3 {
+                let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                    let mut selected = 1;
+                    stated = selector_sublabel_cut_size(ui, &options[1..]);
+                    let width = room.unwrap_or(stated.x);
+                    let at = Rect::from_min_size(ui.min_rect().min, Vec2::new(width, MIN_TARGET));
+                    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(at));
+                    selector_sublabel_cut(
+                        &mut child,
+                        &crate::theme::LIGHT,
+                        "Model",
+                        &options,
+                        Some(&["Kicks", "Cymbals"]),
+                        &mut selected,
+                        None,
+                        None,
+                        options[1],
+                        "A description.",
+                        egui::Id::new("search"),
+                    );
+                    drawn = child.min_rect();
+                });
+                painted = output
+                    .shapes
+                    .iter()
+                    .filter_map(|clipped| match &clipped.shape {
+                        egui::Shape::Text(text) => {
+                            Some((text.galley.text().to_owned(), text.galley.elided))
+                        }
+                        _ => None,
+                    })
+                    .collect::<Vec<_>>();
+                output.textures_delta.clear();
+            }
+            (stated, drawn, painted)
+        };
+        let (stated, drawn, painted) = draw(None);
+        assert!(
+            (drawn.width() - stated.x).abs() < 0.5 && (drawn.height() - stated.y).abs() < 0.5,
+            "drawn {drawn:?}, stated {stated:?}"
+        );
+        assert_eq!(
+            painted,
+            vec![(options[1].to_owned(), false)],
+            "cut in its own room"
+        );
+        let (_, drawn, painted) = draw(Some(120.0));
+        assert!(drawn.width() <= 120.5, "{drawn:?} spills out of its room");
+        assert_eq!(
+            painted,
+            vec![(options[1].to_owned(), true)],
+            "not cut in a narrower room"
+        );
+    }
+
+    #[test]
+    fn a_cut_sublabel_paints_its_value_names_itself_and_heads_its_groups() {
+        use egui::accesskit::Role;
+        use kittest::Queryable;
+        let options: Vec<String> = (0..30).map(|i| format!("Model {i}")).collect();
+        let mut harness = egui_kittest::Harness::builder()
+            .with_size(Vec2::new(360.0, 480.0))
+            .build_ui_state(
+                move |ui, selected: &mut usize| {
+                    let options: Vec<&str> = options.iter().map(String::as_str).collect();
+                    let groups: Vec<&str> = (0..30)
+                        .map(|i| if i < 15 { "Kicks" } else { "Snares" })
+                        .collect();
+                    let displayed = options[*selected];
+                    selector_sublabel_cut(
+                        ui,
+                        &crate::theme::LIGHT,
+                        "Model, slot 1",
+                        &options,
+                        Some(&groups),
+                        selected,
+                        None,
+                        Some(0),
+                        displayed,
+                        "A description.",
+                        egui::Id::new("search"),
+                    );
+                },
+                3,
+            );
+        harness.run();
+        assert!(
+            harness.query_by_label_contains("Model, slot 1").is_some(),
+            "the selector lost the name it was given"
+        );
+        assert!(
+            harness.query_by_label("Model, slot 1").is_none(),
+            "the selector painted its name beside its value"
+        );
+        harness.get_by_role(Role::ComboBox).click();
+        harness.run();
+        for heading in ["Kicks", "Snares"] {
+            assert!(
+                harness.query_by_label(heading).is_some(),
+                "missing {heading}"
+            );
+        }
+        assert_eq!(
+            menu_rows(&harness).len(),
+            30,
+            "headings became option buttons"
+        );
+    }
+
+    /// Two cut sublabels given one search id share it, ungrouped: a query typed in the first's
+    /// menu is the second's when it opens — sixteen drum slots assign several from one search.
+    #[test]
+    fn cut_sublabels_given_one_search_share_it() {
+        use egui::accesskit::Role;
+        use kittest::Queryable;
+        let options: Vec<String> = (0..30).map(|i| format!("Model {i}")).collect();
+        let mut harness = egui_kittest::Harness::builder()
+            .with_size(Vec2::new(360.0, 480.0))
+            .build_ui_state(
+                move |ui, selected: &mut [usize; 2]| {
+                    let options: Vec<&str> = options.iter().map(String::as_str).collect();
+                    for (slot, chosen) in selected.iter_mut().enumerate() {
+                        let displayed = options[*chosen];
+                        ui.push_id(slot, |ui| {
+                            selector_sublabel_cut(
+                                ui,
+                                &crate::theme::LIGHT,
+                                &format!("Model, slot {}", slot + 1),
+                                &options,
+                                None,
+                                chosen,
+                                None,
+                                None,
+                                displayed,
+                                "A description.",
+                                egui::Id::new("shared search"),
+                            );
+                        });
+                    }
+                },
+                [0, 0],
+            );
+        harness.run();
+        harness
+            .get_by_role_and_label(Role::ComboBox, "Model, slot 1: Model 0")
+            .click();
+        harness.run();
+        harness.get_by_role(Role::TextInput).type_text("Model 2");
+        harness.run();
+        harness.key_press(Key::Escape);
+        harness.run();
+        harness
+            .get_by_role_and_label(Role::ComboBox, "Model, slot 2: Model 0")
+            .click();
+        harness.run();
+        assert_eq!(
+            menu_rows(&harness).len(),
+            11,
+            "the second selector opened without the first's search"
         );
     }
 

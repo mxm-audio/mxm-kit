@@ -46,13 +46,13 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 
 use symphonia::core::audio::sample::SampleFormat;
-use symphonia::core::codecs::audio::AudioDecoderOptions;
 use symphonia::core::codecs::audio::well_known::{
     CODEC_ID_AAC, CODEC_ID_ALAC, CODEC_ID_FLAC, CODEC_ID_MP3, CODEC_ID_OPUS, CODEC_ID_VORBIS,
 };
+use symphonia::core::codecs::audio::{AudioCodecParameters, AudioDecoder, AudioDecoderOptions};
 use symphonia::core::errors::Error as Symphonia;
 use symphonia::core::formats::probe::Hint;
-use symphonia::core::formats::{FormatOptions, TrackType};
+use symphonia::core::formats::{FormatOptions, FormatReader, TrackType};
 use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::MetadataOptions;
 
@@ -279,11 +279,30 @@ pub fn decode(
     .unwrap_or(Err(Error::Panicked))
 }
 
-fn decode_inner(
+/// A probed file's audio track, its decoder and what the track declared: the half [`decode`] and
+/// [`Stream`] share, so both refuse a file for the same reasons before any packet decodes.
+struct Opened {
+    format: Box<dyn FormatReader>,
+    decoder: Box<dyn AudioDecoder>,
+    track_id: u32,
+    params: AudioCodecParameters,
+    codec: Codec,
+    container: Container,
+    sample_rate: u32,
+    /// Where the stream ends, as symphonia's `num_frames` gives it.
+    declared_end: Option<u64>,
+    start_ts: i64,
+    delay: Option<u32>,
+    padding: Option<u32>,
+    /// A seekable source of known size, which symphonia's Ogg reader reads the stream's end from.
+    length_readable: bool,
+}
+
+fn open_track(
     source: Box<dyn symphonia::core::io::MediaSource>,
     extension_hint: Option<&str>,
     limits: &Limits,
-) -> Result<Decoded, Error> {
+) -> Result<Opened, Error> {
     // A seekable source of known size is one symphonia's Ogg reader reads the stream's end from.
     let length_readable = source.is_seekable() && source.byte_len().is_some();
     let stream = MediaSourceStream::new(source, Default::default());
@@ -291,7 +310,7 @@ fn decode_inner(
     if let Some(extension) = extension_hint {
         hint.with_extension(extension);
     }
-    let mut format = symphonia::default::get_probe()
+    let format = symphonia::default::get_probe()
         .probe(
             &hint,
             stream,
@@ -344,7 +363,7 @@ fn decode_inner(
         .filter(|&rate| rate > 0)
         .ok_or_else(|| Error::Damaged("no sample rate".to_owned()))?;
 
-    let mut decoder = symphonia::default::get_codecs()
+    let decoder = symphonia::default::get_codecs()
         .make_audio_decoder(&params, &AudioDecoderOptions::default())
         .map_err(|error| match error {
             Symphonia::Unsupported(what) => Error::UnsupportedCodec(what.to_owned()),
@@ -359,6 +378,41 @@ fn decode_inner(
         id if id == CODEC_ID_ALAC => Codec::Alac,
         _ => Codec::Pcm,
     };
+    Ok(Opened {
+        format,
+        decoder,
+        track_id,
+        params,
+        codec,
+        container,
+        sample_rate,
+        declared_end,
+        start_ts,
+        delay,
+        padding,
+        length_readable,
+    })
+}
+
+fn decode_inner(
+    source: Box<dyn symphonia::core::io::MediaSource>,
+    extension_hint: Option<&str>,
+    limits: &Limits,
+) -> Result<Decoded, Error> {
+    let Opened {
+        mut format,
+        mut decoder,
+        track_id,
+        params,
+        codec,
+        container,
+        sample_rate,
+        declared_end,
+        start_ts,
+        delay,
+        padding,
+        length_readable,
+    } = open_track(source, extension_hint, limits)?;
     let gapless = match codec {
         Codec::Aac => false,
         Codec::Mp3 => mp3_gapless(delay, padding, declared_end),
@@ -653,7 +707,7 @@ fn container(short_name: &'static str) -> Container {
 /// **The codec id, not only the declared sample format.** symphonia's RIFF readers set no
 /// `sample_format`: a float WAV or AIFF is a `CODEC_ID_PCM_F32*` or `F64*` codec and nothing else
 /// says so, which is how a float WAV first decoded here as `float: false`.
-fn is_float(params: &symphonia::core::codecs::audio::AudioCodecParameters) -> bool {
+fn is_float(params: &AudioCodecParameters) -> bool {
     use symphonia::core::codecs::audio::well_known::{
         CODEC_ID_PCM_F32BE, CODEC_ID_PCM_F32BE_PLANAR, CODEC_ID_PCM_F32LE,
         CODEC_ID_PCM_F32LE_PLANAR, CODEC_ID_PCM_F64BE, CODEC_ID_PCM_F64BE_PLANAR,
@@ -674,6 +728,9 @@ fn is_float(params: &symphonia::core::codecs::audio::AudioCodecParameters) -> bo
     ]
     .contains(&params.codec)
 }
+
+mod stream;
+pub use stream::{Stream, StreamInfo};
 
 #[cfg(test)]
 mod tests;

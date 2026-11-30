@@ -7,6 +7,7 @@ members = [
     "crates/mxm-params",
     "crates/mxm-telemetry",
     "crates/mxm-rng",
+    "crates/mxm-lfo",
     "crates/mxm-dsp",
     "crates/mxm-modulation",
     "crates/mxm-modulation-params",
@@ -25,6 +26,7 @@ members = [
     "crates/mxm-fft",
     "crates/mxm-stretch",
     "crates/mxm-chords",
+    "crates/mxm-ara",
 ]
 
 [workspace.package]
@@ -49,6 +51,7 @@ mxm-editor = { path = "crates/mxm-editor" }
 mxm-preset = { path = "crates/mxm-preset" }
 mxm-params = { path = "crates/mxm-params" }
 mxm-rng = { path = "crates/mxm-rng" }
+mxm-lfo = { path = "crates/mxm-lfo" }
 mxm-dsp = { path = "crates/mxm-dsp" }
 mxm-telemetry = { path = "crates/mxm-telemetry" }
 mxm-modulation = { path = "crates/mxm-modulation" }
@@ -66,6 +69,7 @@ mxm-plugin-test = { path = "crates/mxm-plugin-test" }
 mxm-xtask = { path = "crates/mxm-xtask" }
 mxm-vst3-host = { path = "crates/mxm-vst3-host" }
 mxm-fft = { path = "crates/mxm-fft" }
+mxm-ara = { path = "crates/mxm-ara" }
 mxm-stretch = { path = "crates/mxm-stretch" }
 mxm-chords = { path = "crates/mxm-chords" }
 

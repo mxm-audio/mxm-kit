@@ -18,7 +18,8 @@ plugin's own repository (`https://github.com/mxm-audio/<plugin>`), `apps/mxm-pla
 The plugins the collection ships, each a CLAP and a VST3. Each is a thin nice-plug shell over a framework-free DSP
 crate: parameter definitions, host contract, event handling, and an editor.
 
-Twenty-five plugins — fourteen instruments and eleven effects:
+Twenty-five plugins — fourteen instruments and eleven effects — and, in development after version
+1.0, mxm-fx-bucket-verb:
 
 | | |
 |---|---|
@@ -47,6 +48,7 @@ Twenty-five plugins — fourteen instruments and eleven effects:
 | [`mxm-thanks-eg/`](https://github.com/mxm-audio/mxm-thanks-eg/blob/main/plugins/mxm-thanks-eg/AGENTS.md) | Polyphonic macro-oscillator instrument: twenty-four engines ported bit for bit from Mutable Instruments Plaits (MIT, through `mxm-macro-osc`), envelopes that are function generators too, LFOs and sixteen route slots. *Private and unreleased, so the link works only for the maintainer* |
 | [`mxm-modal-synth/`](https://github.com/mxm-audio/mxm-modal-synth/blob/main/plugins/mxm-modal-synth/AGENTS.md) | Polyphonic modal synthesizer: Mutable Instruments Elements' voice ported bit for bit (MIT, through `mxm-modal-voice`), struck, bowed and blown, with Thanks EG's envelopes, LFOs and route slots |
 | [`mxm-chaos-drums/`](https://github.com/mxm-audio/mxm-chaos-drums/blob/main/plugins/mxm-chaos-drums/AGENTS.md) | Original sixteen-cell drum instrument that runs on charge: a note supplies energy, the cells feed each other on a 4×4 grid and share one supply, reproducible render for render. *Private and unreleased, so the link works only for the maintainer* |
+| [`mxm-fx-bucket-verb/`](https://github.com/mxm-audio/mxm-fx-bucket-verb/blob/main/plugins/mxm-fx-bucket-verb/AGENTS.md) | Original experimental reverb made of two of mxm-bucket-delay's chips at a locked clock ratio, their twelve taps individual delays, joined through a rotation from two corridors to one room, with chip allpasses for diffusion. *In development, after version 1.0; not out to the beta testers* |
 
 
 **This doc holds shared conventions.** Permanent identifiers, machine-specific behavior and active
@@ -303,6 +305,12 @@ routing*). **A source is chosen on the card it moves, never at the source** (the
 2026-09-22): no card carries a destination switch, and a machine's own is routes into each
 destination it reached. Where a conversion keeps a switch that no route can express, the
 instrument's own AGENTS.md says why: `mxm-mono-01`'s `vcasource`.
+
+**An LFO that copies no machine is the kit's** ([`crates/mxm-lfo`](../crates/mxm-lfo/AGENTS.md),
+its shape stored as `mxm_modulation_params::lfo::LfoShapeChoice`); **a machine's LFO stays with its
+instrument** (the owner, 2026-11-25: "Some of the LFOs are based on specific machins and so should
+not be in a library.; but yes make a standard one in the library"). A plugin declares its own LFO's
+rate, sync and shape parameters under its own ids; only the shape's options are shared.
 
 ### Declaring the target list — what `mxm-mono-00` had to discover twice
 
@@ -970,6 +978,11 @@ Non-negotiable, and the source of most "fine in tests, crackles in the DAW" bugs
 - No allocation, no `Vec::push`, no `format!`, no logging.
 - No locks, no `Mutex`, no blocking channels.
 - No file or network I/O. Deferred work goes through `BackgroundTask` / `AsyncExecutor`.
+- **One wait, in an offline render only** (the owner, 2026-11-29, for disk streaming): in
+  `ProcessMode::Offline` a plugin may wait for data its own reader threads are fetching, bounded by
+  a timeout; a timeout marks the render incomplete and says so (`ProcessStatus::Error`), never
+  silently. In `Realtime` and `Buffered` it never waits: late data is an underrun, counted.
+  mxm-multisampler's stream crate is the one user.
 - GUI durable-state restore is a control-thread transaction in the patched wrapper, never callback-
   deferred: it holds the plugin lock through field restore and reactivation, and restores the complete
   prior snapshot if a persistent field or activation rejects.

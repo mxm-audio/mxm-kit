@@ -58,16 +58,23 @@ the 16-bit WAV encoder's `32767` scale and clamp. **That encoder retired into
 the rule is now that crate's published `quantise`, byte-identical at 16 bits, and `showcase`'s
 truncation figure states it inline so this crate does not depend on the encoder.
 
-## The dev-dependency rule's one unshipped exception
+## The dev-dependency rule's unshipped exceptions
 
 Every crate but `dsp-lab` and `mxm-listening` takes this as a `[dev-dependencies]` entry, never a
 normal one. Those two take it normally because they *are* measurement — `dsp-lab`'s harnesses, the
 listener's interpretation — and neither has a shipped graph to protect. `mxm-listening` is itself a
-dev-dependency wherever it is used, so the check below covers both names. **One exception, unshipped:**
-`apps/mxm-listener-hud` takes the listener, and through it this crate, normally. It is not on the
-check's list, which names shipped packages only; shipping it means adding it there, the check then
-fails, and the listener's never-ships rule has to be decided first — the owner deferred that
-decision (2026-09-28).
+dev-dependency wherever it is used, so the check below covers both names. **Two exceptions,
+unshipped**, neither on the check's list, which names shipped packages only:
+
+- `apps/mxm-listener-hud` takes the listener, and through it this crate, normally. Shipping it
+  means adding it there, the check then fails, and the listener's never-ships rule has to be
+  decided first — the owner deferred that decision (2026-09-28).
+- mxm-multisampler's `tools/mxm-multisampler-prep` (2026-11-29) takes this crate normally. It builds
+  the instrument's sample libraries offline and measures every layer it calibrates (loudness steps,
+  tuning, seams), which is measurement, not shipped DSP; no shipped package depends on it, and
+  mxm-multisampler's own leak check runs over its plugin and library crates. Its plan is ops'
+  `plans/plan-mxm-multisampler.md` (Pi's first review asked for the exception to be stated, not
+  assumed).
 
 ## Why `peak` returns `Option`
 

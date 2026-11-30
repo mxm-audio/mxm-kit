@@ -547,6 +547,7 @@ fn a_grid_puts_as_many_on_a_line_as_the_width_holds() {
         gap: 8.0,
         row_gap: 16.0,
         column: 78.0,
+        even: false,
         children: (0..5).map(|i| leaf(i, boxed(40.0, 20.0))).collect(),
     };
     let (_, wide, _) = layout(&tree, 400.0);
@@ -557,6 +558,67 @@ fn a_grid_puts_as_many_on_a_line_as_the_width_holds() {
         "three and two at 240: {narrow}"
     );
     assert!(close(rects[&3].top(), 36.0));
+}
+
+#[test]
+fn an_even_grid_puts_a_divisor_of_its_children_on_every_line() {
+    let tree: Node<u8> = Node::Grid {
+        gap: 8.0,
+        row_gap: 16.0,
+        column: 50.0,
+        even: true,
+        children: (0..16)
+            .map(|i| {
+                leaf(
+                    i,
+                    Kind::Custom {
+                        min_width: 40.0,
+                        height: Height::Fixed(20.0),
+                        fills: true,
+                    },
+                )
+            })
+            .collect(),
+    };
+    // Room for three a line: two, in eight lines, rather than five of three and one of one.
+    let (_, height, rects) = layout(&tree, 160.0);
+    assert!(close(height, 8.0 * 20.0 + 7.0 * 16.0), "{height}");
+    assert!(close(rects[&2].top(), 36.0) && close(rects[&2].left(), 0.0));
+    // The two share the whole width, rather than leave a third of it empty.
+    assert!(
+        close(rects[&1].left(), 84.0) && close(rects[&1].width(), 76.0),
+        "{:?}",
+        rects[&1]
+    );
+    // Room for four: four lines of four.
+    let (_, height, _) = layout(&tree, 200.0);
+    assert!(close(height, 4.0 * 20.0 + 3.0 * 16.0), "{height}");
+}
+
+/// A zero column asks for more a line than there are children; the grid puts them all on one,
+/// at once, rather than search down from `usize::MAX` for a divisor.
+#[test]
+fn an_even_grid_with_a_zero_column_is_one_line() {
+    let tree: Node<u8> = Node::Grid {
+        gap: 8.0,
+        row_gap: 16.0,
+        column: 0.0,
+        even: true,
+        children: (0..16)
+            .map(|i| {
+                leaf(
+                    i,
+                    Kind::Custom {
+                        min_width: 0.0,
+                        height: Height::Fixed(20.0),
+                        fills: true,
+                    },
+                )
+            })
+            .collect(),
+    };
+    let (_, height, _) = layout(&tree, 600.0);
+    assert!(close(height, 20.0), "{height}");
 }
 
 #[test]

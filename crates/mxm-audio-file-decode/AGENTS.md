@@ -23,18 +23,26 @@ writes them. Plan: `plans/plan-mxm-audio-file.md` in the private archive (revisi
 **Not read:** Opus (the owner's ruling), CAF and ADPCM (rated Good by symphonia), RF64 (no symphonia
 reader), a chained Ogg, and MP4 from a source that cannot seek. The extension list is `EXTENSIONS`.
 
+**Two ways to read**: `decode`, the whole file at once, every format above; and **`Stream`**, a
+WAV, AIFF or FLAC file opened once, positioned at any frame and read block by block, for a sampler
+that streams from disk (mxm-multisampler's plan, P2; the owner, 2026-11-29: "option b").
+
 # Ownership
 
 | Path | Scope |
 |---|---|
-| `src/lib.rs` | `decode_file`, `decode`, `Limits`, `AtLimit`, `Keep`, `Decoded`, `Codec`, `Container`, `Error`, `EXTENSIONS`, `NOTICE`, panic containment and the bounds |
+| `src/lib.rs` | `decode_file`, `decode`, `Limits`, `AtLimit`, `Keep`, `Decoded`, `Codec`, `Container`, `Error`, `EXTENSIONS`, `NOTICE`, panic containment and the bounds; `open_track`, the probe and opening half both ways of reading share |
+| `src/stream.rs` | `Stream` and `StreamInfo`: open, seek, read, and the stream spent by a refusal |
+| `src/stream/tests.rs` | The stream's frames bit-identical to `decode`'s at 200 drawn positions in every lossless target, and every refusal while streaming (a skipped FLAC frame, the first one too, truncation, a NaN in a dropped channel and none judged past a `Stop` limit, the formats that do not stream, the limit, a contained panic) |
+| `examples/stream_cost.rs` | What a second of FLAC and WAV and a seek cost a stream ([NOTES.md § What a stream costs](NOTES.md#what-a-stream-costs)) |
 | `src/tests.rs` | Round trips through the encoder, limits, channels, refusals (a NaN in a dropped channel, a skipped FLAC frame, the truncation, Vorbis span, MP3 length and MP3 gapless rules) and the byte-mutation sweep |
 | `tests/fixtures.rs` | MP3 with and without a LAME tag, AAC, ALAC, Vorbis, a damaged three-second Ogg and two re-timed copies of it, a lost frame in a tagged MP3, Opus and CAF, from the committed fixtures |
 | `fixtures/` | Those fixtures and the commands that made them. **Our own work** — see below |
 | `NOTICE.md` | The MPL-2.0 notice compiled into every binary that links this crate |
 
 Consumers: `mxm-creative-sampler` (normal dependency); `mxm-player` and DSP crates' listening demos
-as a test-only dev-dependency ([NOTES.md § Consumers](NOTES.md#consumers)).
+as a test-only dev-dependency; `mxm-multisampler`'s stream crate, for `Stream`, from its P6
+([NOTES.md § Consumers](NOTES.md#consumers)).
 
 Does **not** own: any consumer's length limit, channel choice, folding, quantisation, state, or what
 it does with container metadata. The sampler's `smpl` loop reading stays in the sampler.
@@ -106,6 +114,22 @@ bad frame, all without an error. Two checks close it
   The length checks apply at exactly the caller's limit, and **an exact length binds under `Stop`
   too**. An untagged MP3 and AAC stay exempt: their lengths are estimates.
 
+## A stream refuses what `decode` refuses, and is spent by it
+
+- **WAV, AIFF and FLAC only**, declaring their length from frame zero: everything else is
+  `UnsupportedCodec` here and stays `decode`'s. `Limits::max_frames` bounds the declared length.
+- **The same opening half** (`open_track`) and, while reading, the same refusals: timestamps
+  continuous, **the first packet at frame zero** and the first after a seek where the reader landed,
+  every source channel finite within the stream's range (none judged past a `Stop` limit, as
+  `decode` judges none), the declared length reached. A panic becomes `Error::Panicked`.
+- **Bit-identical to `decode`**: a seek lands on the packet boundary at or before the frame, and the
+  frames up to it are decoded and discarded.
+- **A refusal or a panic spends the stream**: every later call refuses, and the caller opens the file
+  again. A seek past the end or a buffer that is not whole frames is the caller's mistake, refused
+  as `Io(InvalidInput)`, and spends nothing.
+- **Memory is one decoded packet**, reserved fallibly from the declared packet size. Off the audio
+  thread: every call allocates or reads.
+
 ## Float is reported, from the codec id as much as the sample format
 
 `Decoded::float` says whether the file stores floating-point samples. **symphonia's RIFF readers set
@@ -148,6 +172,7 @@ declaration. **A sweep, not a tone**: a steady sine matches itself a period late
 cargo test -p mxm-audio-file-decode
 cargo clippy -p mxm-audio-file-decode --all-targets
 CARGO_TARGET_DIR=target/msrv-1.87 cargo +1.87.0 test -p mxm-audio-file-decode
+cargo run --release -p mxm-audio-file-decode --example stream_cost   # a stream's costs, for NOTES
 cargo tree -e normal -p mxm-player | grep -c symphonia   # in mxm-player; prints 0: the player takes the encoder only
 cargo xtask bundle mxm-creative-sampler --release        # in mxm-creative-sampler, as is the next line
 grep -a -c "Mozilla Public License" target/bundled/mxm-creative-sampler.clap   # 1: the notice survived linking

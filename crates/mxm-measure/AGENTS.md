@@ -70,10 +70,13 @@ what is acceptable?** A flatness figure does not. A "close enough" does.
 - Every crate but `dsp-lab` and `mxm-listening` takes this as a `[dev-dependencies]` entry, never a
   normal one; those two are measurement themselves and have no shipped graph. `mxm-listening` is
   itself a dev-dependency wherever it is used, so the check covers both names.
-- **One exception, unshipped:** mxm-tools' `apps/mxm-listener-hud` takes the listener, and through it this
-  crate, normally. Shipping it means adding it to the check's list, which then fails — the owner
-  deferred that decision (2026-09-28;
-  [NOTES.md § The one unshipped exception](NOTES.md#the-dev-dependency-rules-one-unshipped-exception)).
+- **Two exceptions, unshipped** ([NOTES.md § The unshipped exceptions](NOTES.md#the-dev-dependency-rules-unshipped-exceptions)):
+  - mxm-tools' `apps/mxm-listener-hud` takes the listener, and through it this crate, normally.
+    Shipping it means adding it to the check's list, which then fails — the owner deferred that
+    decision (2026-09-28).
+  - mxm-multisampler's preparation tool, `tools/mxm-multisampler-prep` (from its P8), takes this
+    crate normally to measure the libraries it builds (2026-11-29). It is a CLI that no shipped
+    package depends on; that repository's leak check runs over its shipped crates.
 
 This is what keeps the crate from becoming shared DSP by the back door, so it is verified rather than
 asserted — see *Verification*. A shipped crate that needs something from here has found shipped DSP,

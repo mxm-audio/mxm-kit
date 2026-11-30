@@ -237,6 +237,9 @@ pub enum Node<K> {
         gap: f32,
         row_gap: f32,
         column: f32,
+        /// Every line holds the same number, a divisor of the children's count — sixteen drum
+        /// slots as 4 × 4, 2 × 8 or 1 × 16, never three lines of five and one of one.
+        even: bool,
         children: Vec<Node<K>>,
     },
     Wrap {
@@ -875,12 +878,16 @@ impl<K: Hash + Debug> Node<K> {
                 gap,
                 row_gap,
                 column,
+                even,
                 children,
             } => {
-                let lines = grid_lines(children, *column, width);
+                let lines = grid_lines(children, *column, width, *even);
                 lines
                     .iter()
-                    .map(|line| line_height(ui, line, *gap, *column, scope))
+                    .map(|line| {
+                        let column = line_span(*column, width, line.len(), *even);
+                        line_height(ui, line, *gap, column, scope)
+                    })
                     .sum::<f32>()
                     + row_gap * gaps(lines.len())
             }
@@ -1208,10 +1215,29 @@ fn stack_height<K: Hash + Debug>(
         + gap * gaps(children.len())
 }
 
-/// A grid's lines at `width`: as many columns as `width / column` holds, at least one.
-fn grid_lines<K>(children: &[Node<K>], column: f32, width: f32) -> Vec<&[Node<K>]> {
-    let per_line = ((width / column).floor() as usize).max(1);
+/// A grid's lines at `width`: as many columns as `width / column` holds, at least one — or, for
+/// an `even` grid, the most of those that divides the children evenly.
+fn grid_lines<K>(children: &[Node<K>], column: f32, width: f32, even: bool) -> Vec<&[Node<K>]> {
+    // No more a line than there are children: a zero column would otherwise ask for `usize::MAX`,
+    // and the even grid's search below would count down from there.
+    let mut per_line = ((width / column).floor() as usize).clamp(1, children.len().max(1));
+    if even {
+        while per_line > 1 && !children.len().is_multiple_of(per_line) {
+            per_line -= 1;
+        }
+    }
     children.chunks(per_line).collect()
+}
+
+/// The share of a line's width each of its `count` columns spans, gap included: `column`, or for
+/// an `even` grid the whole width offered shared equally, so a line of fewer than the width holds
+/// fills it rather than leaving the rest of its card empty.
+fn line_span(column: f32, width: f32, count: usize, even: bool) -> f32 {
+    if even {
+        (width / count.max(1) as f32).max(column)
+    } else {
+        column
+    }
 }
 
 /// A grid line is `ui.columns` inside `k × column`: each column's width.
@@ -1312,13 +1338,15 @@ impl<K: Hash + Debug> Node<K> {
                 gap,
                 row_gap,
                 column,
+                even,
                 children,
             } => {
                 let mut y = rect.top();
-                for line in grid_lines(children, *column, rect.width()) {
-                    let width = line_columns(line.len(), *gap, *column);
+                for line in grid_lines(children, *column, rect.width(), *even) {
+                    let column = line_span(*column, rect.width(), line.len(), *even);
+                    let width = line_columns(line.len(), *gap, column);
                     place_columns(ui, line, *gap, width, pos2(rect.left(), y), scope, p);
-                    y += line_height(ui, line, *gap, *column, scope) + row_gap;
+                    y += line_height(ui, line, *gap, column, scope) + row_gap;
                 }
             }
             Self::Wrap {

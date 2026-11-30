@@ -15,7 +15,8 @@
 //! - [`pack`]: writing a captured kit out as a sample pack;
 //! - [`signals`]: the telemetry those share between the audio thread, the capture thread and the
 //!   editor;
-//! - [`editor`]: the app bar's Resample and Export, and the slot rows' name box.
+//! - [`editor`]: the app bar's Resample and Export, and the slots' name box;
+//! - [`kit`]: the Kit card's cell, a slot drawn as its waveform with its controls inside it.
 //!
 //! **What stays with each plugin** is everything its engine decides: the capture itself and the
 //! frozen reader that plays it (each DSP crate's `capture`), its parameters and their IDs, its
@@ -27,6 +28,7 @@
 pub mod bank;
 pub mod capture;
 pub mod editor;
+pub mod kit;
 pub mod outputs;
 pub mod pack;
 pub mod signals;

@@ -67,8 +67,9 @@ The evidence each was extracted on: [NOTES.md § The crate rules in full](NOTES.
 - `crates/mxm-drum-shell` is **what the sixteen-slot drum plugins share on the plugin side**, moved
   from their copies (2026-10-26): slot names, the outputs in use (written here for all three at once,
   2026-11-19), Resample's capture thread, handover and state machine,
-  the sample pack, and the editor's Resample, Export and name box. A capture, a frozen reader, a
-  parameter or an editor's layout stays with its instrument and enters through a trait. MSRV 1.95.
+  the sample pack, and the editor's Resample, Export, name box and Kit card cell (2026-11-28). A
+  capture, a frozen reader, a parameter or an editor's layout stays with its instrument and enters
+  through a trait or a closure. MSRV 1.95.
 - `crates/mxm-audio-file` and `crates/mxm-audio-file-decode` own bytes ↔ samples and nothing a
   consumer decides. **Two crates, not a feature**: the decoder holds MPL-2.0 symphonia, so an
   export-only consumer never carries it.
@@ -93,10 +94,19 @@ The evidence each was extracted on: [NOTES.md § The crate rules in full](NOTES.
 - `crates/mxm-fft` is **the collection's one FFT** (the owner, 2026-10-12): it wraps `rustfft` and
   `realfft`, pinned, and owns the conventions (its `AGENTS.md`). An FFT written anywhere else is a
   defect; the remaining copies move to it one consumer at a time. MSRV 1.87.
+- `crates/mxm-ara` is **the collection's one set of ARA 2 bindings** (Celemony's Audio Random Access,
+  SDK 2.3; moved from mxm-fx-pitch, the owner, 2026-11-23: "yes, move mxm-ara to mxm-kit under
+  MIT"): the plug-in side (a `Controller`, the document controller and its model graph, the
+  host's readers, bound instances, the renderer guard) for mxm-fx-pitch's Studio, a Rust test host,
+  and the host's half (`mxm_ara::hosting`) for newDAWn's ARA host. Zero dependencies.
 - `crates/mxm-rng` is **the collection's pseudo-random generators**: five families, each bit-exact
   to the copies it replaced (the audit's O3, owner-approved 2026-10-13). A consumer keeps its seeds,
   its seeding rule and its own mappings, and never changes family; a copy written elsewhere is a
   defect (which remain, and when a sixth family arrives: NOTES). Zero dependencies, MSRV 1.87.
+- `crates/mxm-lfo` is **the collection's standard LFO**, for every LFO that copies no machine: MXM
+  Modal Synth's general LFO, relicensed MIT and lifted (the owner, 2026-11-25); its shape's stored
+  ids are `mxm-modulation-params`' `lfo::LfoShapeChoice`. A machine's LFO stays with its
+  instrument. No dependency but `mxm-rng`, MSRV 1.87.
 - `crates/mxm-dsp` is **the collection's shared DSP primitives**: verbatim from byte-identical copies,
   but for the delay line, the copies' common part proved bit-identical per consumer (the audit's O1
   and O2; its AGENTS lists them), and the rate converter, two copies differing in their rates made
@@ -173,9 +183,11 @@ cargo +1.87.0 build -p <crate>          # and `test`, which is the harder floor
 | `crates/mxm-telemetry` | **1.87** | Zero dependencies, atomics only, so a plugin's audio half takes it without the GUI floor. **Verified on 1.87**, library and tests |
 | `crates/mxm-vst3-host` | **1.95** | Inherited, not lowered: its two consumers, MXM Player and newDAWn, are at the GUI floor |
 | `crates/mxm-rng` | **1.87** | Zero dependencies, so every DSP crate takes it without the GUI floor. **Verified on 1.87**, library and tests |
+| `crates/mxm-lfo` | **1.87** | No dependency but the zero-dependency `mxm-rng`, so every DSP crate takes it without the GUI floor. **Verified on 1.87**, library and tests |
 | `crates/mxm-dsp` | **1.87** | Zero dependencies, so every DSP crate takes it without the GUI floor. **Verified on 1.87**, library and tests |
 | `crates/mxm-stretch` | **1.87** | Zero dependencies, so a DSP crate or a host takes it without the GUI floor. **Verified on 1.87**, library and tests |
 | `crates/mxm-chords` | **1.87** | No dependency but `serde`, behind a feature, so a host and the web tracker's WebAssembly take it without the GUI floor. **Verified on 1.87**, library and tests, with the feature |
+| `crates/mxm-ara` | **1.95** | Zero dependencies; the workspace's, not verified lower |
 | `crates/mxm-fft` | **1.87** | `rustfft` 6.4.1 (MSRV 1.61) and `realfft` 3.5.0, pinned, so a DSP crate can take it. **Verified on 1.87**, library and tests |
 
 ## Licensing
@@ -188,6 +200,8 @@ cargo +1.87.0 build -p <crate>          # and `test`, which is the harder floor
 - The Inter fonts in `crates/ui/assets/inter/` are under the SIL Open Font License
   (`LICENSE.txt` beside them).
 - nice-plug is ISC; its fork carries the upstream licence.
+- The ARA API header vendored in `crates/mxm-ara/ara_api/` and the bindings generated from it are
+  Celemony's, Apache 2.0, their licence and notice beside them (`crates/mxm-ara/NOTICE.md`).
 - Check the licence before porting any algorithm, and record source and licence in a comment at
   the top of the file. Cite techniques (TPT/ZDF, PolyBLEP) even when the implementation is original.
 - The MIT licence covers code, not the MXM name (see the products' `TRADEMARKS.md`).
@@ -237,7 +251,7 @@ their own shipped packages.
 | [`crates/mxm-tempo/AGENTS.md`](crates/mxm-tempo/AGENTS.md) | Tempo sync: the one sixteen-step division ladder, a control's span and direction, position → division, the clamp-never-rescale reach law, and the tempo in force |
 | [`crates/mxm-keys/AGENTS.md`](crates/mxm-keys/AGENTS.md) | The shared keyboard language's engine: physical keys, the jobs, the plain-text keymap and its refusals, held and tapped gestures and their rules, and why no keymap can take a standard shortcut |
 | [`crates/mxm-part-routing/AGENTS.md`](crates/mxm-part-routing/AGENTS.md) | Shared part assignments, claimed-channel matching, fixed-capacity arbitration, note ownership across parts, CLAP-style note-owner matching and bounded destination transfer |
-| [`crates/mxm-drum-shell/AGENTS.md`](crates/mxm-drum-shell/AGENTS.md) | What the sixteen-slot drum plugins share on the plugin side: slot names and the host's note names, the outputs in use, Resample's capture thread, bank and state machine, the sample pack, the signals, the editor's Resample, Export and name box; the four traits a plugin implements, and what stays with each |
+| [`crates/mxm-drum-shell/AGENTS.md`](crates/mxm-drum-shell/AGENTS.md) | What the sixteen-slot drum plugins share on the plugin side: slot names and the host's note names, the outputs in use, Resample's capture thread, bank and state machine, the sample pack, the signals, the editor's Resample, Export, name box and Kit card cell; the four traits a plugin implements, and what stays with each |
 | [`crates/mxm-drum-engine/AGENTS.md`](crates/mxm-drum-engine/AGENTS.md) | What the sixteen-slot drum engines share: the kit LFO, the frames, the trigger group, the seeds; and what stays with each engine |
 | [`crates/mxm-modulation-params/AGENTS.md`](crates/mxm-modulation-params/AGENTS.md) | The routing's parameter and interface half: why it is a second crate rather than a feature, removal as one parameter write with the amount left alone, rows derived from values rather than editor state, and the source as a label because a row *is* its source |
 | [`crates/mxm-measure/AGENTS.md`](crates/mxm-measure/AGENTS.md) | The measurement rulers every test and harness shares: a named computation and never a verdict, the dev-dependency-only rule and its check, the result forms, the extraction gate (its **declined register** in that folder's `NOTES.md`), and the closed-form controls that keep a shared ruler honest |
@@ -245,7 +259,7 @@ their own shipped packages.
 | [`crates/mxm-plugin-test/AGENTS.md`](crates/mxm-plugin-test/AGENTS.md) | The checks every plugin's tests share — keyboard coverage, paging, the opening size, layout-tree cards, route parameters, time readings, the bundle's name in `bundler.toml`, the words a player reads (with their word lists) and the VST3 identity held to the CLAP one — one copy for all, dev-dependency only |
 | [`crates/mxm-xtask/AGENTS.md`](crates/mxm-xtask/AGENTS.md) | The build tooling every repository's `xtask` shares: bundling through `nice_plug_xtask`, each VST3's `moduleinfo.json`, control-map staging, installing every bundle, CLAP and VST3, in the standard plugin folders, and the outermost-workspace trap |
 | [`crates/mxm-audio-file/AGENTS.md`](crates/mxm-audio-file/AGENTS.md) | Writing WAV, AIFF and FLAC through established encoders: the formats and their limits, no MPL code, quantisation as a published definition equal to `mxm-measure`'s at 16 bits, refusal of non-finite samples, reported clipping, atomic writes, the 32-bit WAV size bound, the `acid` exception, and the flacenc STREAMINFO correction |
-| [`crates/mxm-audio-file-decode/AGENTS.md`](crates/mxm-audio-file-decode/AGENTS.md) | Reading audio through symphonia (MPL-2.0): the formats it reads, a second crate rather than a feature, the compiled-in notice, Great-or-Excellent components only, what is bounded and what is not, what is refused and how skipped audio is found, per-file gapless reporting, and fixtures that are our own work |
+| [`crates/mxm-audio-file-decode/AGENTS.md`](crates/mxm-audio-file-decode/AGENTS.md) | Reading audio through symphonia (MPL-2.0): the formats it reads, a WAV, AIFF or FLAC stream read in pieces from any frame, a second crate rather than a feature, the compiled-in notice, Great-or-Excellent components only, what is bounded and what is not, what is refused and how skipped audio is found, per-file gapless reporting, and fixtures that are our own work |
 | [`crates/ui/AGENTS.md`](crates/ui/AGENTS.md) | The shared interface foundation and its design-system contract |
 | [`crates/mxm-stretch/AGENTS.md`](crates/mxm-stretch/AGENTS.md) | A recording stretched to an exact length, its pitch kept: the sampler's WSOLA offline, its cases in order, attacks read once, no ramps, every input-sized buffer fallible, and what was relicensed from the sampler |
 | [`crates/mxm-editor/AGENTS.md`](crates/mxm-editor/AGENTS.md) | The plugin editor's window: create, the app and its lifecycle, the `Panel` each plugin implements |
@@ -254,7 +268,9 @@ their own shipped packages.
 | [`crates/mxm-telemetry/AGENTS.md`](crates/mxm-telemetry/AGENTS.md) | The plugin's DSP→editor channel: the peak meter and its one policy, and the developer channel's request slots |
 | [`crates/mxm-fft/AGENTS.md`](crates/mxm-fft/AGENTS.md) | The one FFT: its conventions, planning ahead and allocation-free execution, the scoped hardware flush of subnormals, determinism, and the finding that planning cannot fail cleanly |
 | [`crates/mxm-rng/AGENTS.md`](crates/mxm-rng/AGENTS.md) | The five pseudo-random generators: bit-exact for ever, seeding and mappings left to the consumer, the zero-seed rule, the exact laws and the two kept inexact ones |
+| [`crates/mxm-lfo/AGENTS.md`](crates/mxm-lfo/AGENTS.md) | The standard LFO: for an LFO that copies no machine, its relicensing, the caller's contract, the stored shapes, draws bit-exact to Modal Synth's |
 | [`crates/mxm-dsp/AGENTS.md`](crates/mxm-dsp/AGENTS.md) | The shared DSP primitives: the byte-identical gate, bit-exact for ever, and which differing copies stay with their instruments |
+| [`crates/mxm-ara/AGENTS.md`](crates/mxm-ara/AGENTS.md) | ARA 2's one set of bindings: the plug-in side (the factory, the document controller and its model graph, the host's readers, the bound instances, the renderer guard), the test host, the host's half |
 | [`crates/mxm-vst3-host/AGENTS.md`](crates/mxm-vst3-host/AGENTS.md) | VST3 plugins in a CLAP host: a module as an in-process CLAP entry, the CLAP-to-VST3 mapping, the ports (aux outputs included), their stable ids and configurations, the MXM outputs in use, threads and the fixed-size block lists, embedded and floating editors, Linux's run loop, a bundle's `moduleinfo.json`, and the checks against installed plugins |
 | [`crates/mxm-chords/AGENTS.md`](crates/mxm-chords/AGENTS.md) | Chord theory for a tracker: tutti's qualities, `parse` and `spell` and their round trip, `name`, the voicing's ranges and voice leading, `next_in_key` always ending, and the ladders |
 | [`docs/AGENTS.md`](docs/AGENTS.md) | The normative design system and control map, the plugin conventions, the measured `mxm-measure` page, and the filter, oscillator and modulation theory |

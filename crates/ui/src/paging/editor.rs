@@ -19,6 +19,8 @@ pub struct Report {
     pub selected: usize,
     pub viewport: Rect,
     pub visible: Vec<(Key, Rect)>,
+    /// The grid sheets drawn in the room the cards left (`super::sheets`). Never cards.
+    pub sheets: Vec<Rect>,
     pub scrolling: bool,
     pub compact_navigation: bool,
 }
@@ -30,6 +32,7 @@ impl Default for Report {
             selected: 0,
             viewport: Rect::NOTHING,
             visible: Vec::new(),
+            sheets: Vec::new(),
             scrolling: false,
             compact_navigation: false,
         }
@@ -358,7 +361,24 @@ fn current_fits(
 /// revision to pass: the trees are rebuilt every frame and the planner's heights with them, so a
 /// disclosure opening, a selected slot or a warning line re-plans at once, which a cache keyed on
 /// parameter values would miss (plans/plan-layout-tree.md §2.5, in the private archive).
+///
+/// **Every room the page's cards leave holds a grid sheet** ([`super::sheets`]; the owner,
+/// 2026-11-30, of the sheets: *"roll it out to all of them"*). The sheets take nothing from the
+/// layout: the plan, the cards, the [`Report`]'s cards and the keyboard's map are what the page
+/// makes without them, and a page that scrolls has none.
 pub fn show<K: std::hash::Hash + std::fmt::Debug>(
+    ui: &mut Ui,
+    tokens: &Tokens,
+    items: &[Item<'_>],
+    groups: &[&[Key]],
+    text_editing: bool,
+    card: &mut dyn FnMut(&Ui, usize) -> crate::tree::Node<K>,
+    leaf: &mut dyn FnMut(&mut Ui, usize, &K, Rect),
+) -> Report {
+    show_trees(ui, tokens, items, groups, text_editing, card, leaf)
+}
+
+fn show_trees<K: std::hash::Hash + std::fmt::Debug>(
     ui: &mut Ui,
     tokens: &Tokens,
     items: &[Item<'_>],
@@ -393,6 +413,20 @@ pub fn show<K: std::hash::Hash + std::fmt::Debug>(
             height: &mut height,
         },
     )
+}
+
+/// A grid sheet in each room `rows` leave in `viewport` at least a card's least height across and
+/// down; returns their rectangles. Nothing here is allocated, registered or reported but the
+/// rectangles: see [`super::sheets`].
+fn show_sheets(ui: &Ui, tokens: &Tokens, viewport: Rect, rows: &[super::sheets::Row]) -> Vec<Rect> {
+    // A room a card could stand in: a title and the shallowest plot the design system draws.
+    let least = crate::shell::card_height(ui, "", crate::visual::STATUS_HEIGHT);
+    let rooms = super::sheets::free_space(viewport, rows, least);
+    let painter = ui.painter();
+    for room in &rooms {
+        super::sheets::paint(painter, tokens, *room);
+    }
+    rooms
 }
 
 fn show_source(
@@ -589,11 +623,20 @@ fn show_source(
                 .iter()
                 .enumerate()
                 .any(|(i, c)| indices.contains(&i) && c.floor > viewport.width());
+        let scrolling = report.scrolling;
         let mut paint = |ui: &mut Ui| {
             let mut content = Rect::from_min_size(ui.cursor().min, vec2(width, total.max(0.0)));
             let mut y = ui.cursor().top();
+            let mut drawn_rows = Vec::with_capacity(layout.len());
             for (row, widths, heights, row_height) in &layout {
                 let mut x = ui.cursor().left();
+                drawn_rows.push(super::sheets::Row {
+                    top: y,
+                    height: *row_height,
+                    end: x
+                        + widths.iter().sum::<f32>()
+                        + flow::GAP * widths.len().saturating_sub(1) as f32,
+                });
                 for ((index, width), _natural) in row.iter().zip(widths).zip(heights) {
                     let rect = Rect::from_min_size(egui::pos2(x, y), vec2(*width, *row_height));
                     let mut child = ui.new_child(
@@ -624,6 +667,11 @@ fn show_source(
                     x += width + flow::GAP;
                 }
                 y += row_height + flow::GAP;
+            }
+            // The room the cards left, when the page holds still: a page that scrolls has none.
+            if !scrolling {
+                let room = Rect::from_min_max(content.min, viewport.max);
+                report.sheets = show_sheets(ui, tokens, room, &drawn_rows);
             }
             // new_child does not allocate in its parent. ScrollArea needs the full painted union,
             // not just the viewport width, to make an indivisible card's far edge reachable.
