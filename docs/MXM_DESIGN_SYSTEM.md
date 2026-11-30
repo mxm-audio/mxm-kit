@@ -25,7 +25,8 @@ icons, artwork, wording, or trade dress. All MXM assets and component designs mu
 ### Five principles
 
 1. **Instrument, not illustration** — every visible element supports understanding, navigation, or
-   sound design.
+   sound design. The one ornament is the grid sheet in the room a page's cards leave (§4.3), the
+   owner's own.
 2. **Simple first, depth on demand** — the common path is immediately available; software-added
    advanced controls may appear through tabs, expansion, or contextual detail. A control reproduced
    from the source instrument's physical panel is part of the instrument, not optional depth.
@@ -390,6 +391,15 @@ A floor derived from only one of them is a number the layout will believe and a 
   fallback only for an indivisible overflow, not for otherwise fitting multi-card pages.
 - **Nothing in the layout may depend on a position.** See §3.4: a wrapping layout has sequence, not
   places, and any rule phrased as *top*, *bottom* or *the second row* is unexpressible in it.
+- **The room the cards leave may hold a grid sheet, the one ornament** (the owner, 2026-11-29:
+  *"more subdued than the real modules so the dont take the attention"*, then a circuit that
+  *"just looks buzy, but does not mean anything. Purely for aestethice. As faint as the grid"*):
+  a blueprint's grid and a made-up circuit board on the canvas, in `sheet-grid` and
+  `sheet-circuit` (§5.1), fainter than a card's border and framed in `border` as a card is. No
+  lettering, no diagram, nothing that reads a value, moves or answers the pointer. It is never a
+  card: no category, no floor, no cursor stop, and the paging never sees it. `crates/ui`'s
+  `paging::sheets` draws it, an editor opting in through `show_with_sheets`
+  ([NOTES § Grid sheets](../crates/ui/NOTES.md#grid-sheets)).
 
 ---
 
@@ -418,6 +428,8 @@ an inverted dark mode; both themes preserve the same hierarchy with separately t
 | `danger` | `#FF707A` | `#B83A45` | Destructive/error state |
 | `warning` | `#F2B84B` | `#8A5A00` | Warning/clip-near state |
 | `success` | `#43C59E` | `#147D62` | Valid/saved state |
+| `sheet-grid` | `#1E2836` | `#DCE2EA` | A grid sheet's grid (§4.3); fainter than `border` against `canvas` |
+| `sheet-circuit` | `#1E2836` | `#D3DAE4` | A grid sheet's circuit: the grid's ink, a shade darker in light |
 
 `text-primary` and `text-secondary` meet WCAG AA contrast against their main surfaces. Disabled text
 is intentionally lower contrast and MUST never carry information that is otherwise unavailable.
@@ -603,6 +615,11 @@ its free value. No separate division control; a transition law (Glide, Snap, Fad
   is not a hue, so the state never rests on colour alone. **No ●/○ mark** (the owner, 2026-09-23:
   *"the pronounced border is enough"*).
 - Bypass is not deletion. Destructive actions use confirmation or a recoverable undo.
+- **A toggle drawn over a picture is see-through** (the owner, 2026-11-30, of a drum cell's Mute
+  and Solo over its waveform: *"They are covering up the waveform a bit too much"*): its fill and
+  border at half strength, its mark and focus ring whole (`mxm_drum_shell::kit::over_trace`). A
+  plate under a name over the picture is see-through too (*"The short name is still not
+  translucent"*); a selector's caption keeps a whole plate, so the picture never runs through it.
 
 **Buttons are as small as their content allows, and buttons that stand together share the widest
 one's width** (the owner, 2026-09-23: *"Make buttons the same size as the largest one must be, but
@@ -1051,7 +1068,8 @@ An instrument is not visually complete until all items pass.
 - [ ] Primary sound task is obvious within five seconds.
 - [ ] Signal flow reads left-to-right or top-to-bottom without a manual.
 - [ ] Advanced detail does not compete with primary controls.
-- [ ] No fake hardware or ornamental panel elements remain.
+- [ ] No fake hardware or ornamental panel elements remain; the grid sheet (§4.3) is the one
+      ornament.
 
 ### Themes and accessibility
 
