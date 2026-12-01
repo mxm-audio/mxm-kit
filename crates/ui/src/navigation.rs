@@ -415,6 +415,7 @@ pub fn card<R>(ui: &mut Ui, key: u64, body: impl FnOnce(&mut Ui) -> R) -> R {
 pub fn bar_card(ui: &mut Ui, key: u64, body: impl FnOnce(&mut Ui) -> Rect) {
     let rect = card(ui, key, body);
     ui.ctx().data_mut(|d| d.insert_temp(bar_rect_id(key), rect));
+    crate::dev::bar_card(ui.ctx(), key, rect);
 }
 
 /// Takes a bar card the bar did not draw this frame out of the cursor's sequence — one the app
@@ -558,6 +559,26 @@ fn register(ui: &Ui, id: Id, rect: Rect, pointed: bool, value: bool, surface: bo
             surface,
         });
     });
+}
+
+/// The card open where something is drawing: what `dev` files a layout tree's leaf under.
+pub(crate) fn open_card(ctx: &egui::Context) -> Option<u64> {
+    ctx.data(|d| d.get_temp::<u64>(card_id()))
+}
+
+/// The card and parameter scope open where a control is drawing, as [`register`] reads it: what
+/// `dev` keys a control's note by, so the note and the registry entry share a key.
+pub(crate) fn scope(ctx: &egui::Context) -> Option<(u64, String)> {
+    let card = ctx.data(|d| d.get_temp::<u64>(card_id()))?;
+    let key = ctx.data(|d| d.get_temp::<String>(scope_id()))?;
+    Some((card, key))
+}
+
+/// What the last frame drew, read before this frame's [`run`] rolls it into [`spots`]; `None` while
+/// no cursor runs ([`stop`]). For `dev`'s snapshot, taken before the panel draws.
+pub(crate) fn drawn(ctx: &egui::Context) -> Option<Vec<Spot>> {
+    ctx.data(|d| d.get_temp::<bool>(running_id()))?;
+    Some(ctx.data(|d| d.get_temp::<Vec<Spot>>(current_id()).unwrap_or_default()))
 }
 
 /// The registry as the previous frame left it.

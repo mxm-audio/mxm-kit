@@ -1309,6 +1309,7 @@ impl<K: Hash + Debug> Node<K> {
                 let leaf = &mut *p.leaf;
                 within(&mut child, scope, |ui| leaf(ui, key, rect));
                 (p.observe)(key, rect, child.min_rect());
+                crate::dev::leaf(ui.ctx(), key, rect);
             }
             Self::Space(_) => {}
             Self::Separator => {

@@ -1343,6 +1343,24 @@ pub fn editor_theme_control(ui: &mut Ui) {
     }
 }
 
+/// The environment variable that opens an editor at one of the zoom steps, for one run:
+/// `MXM_EDITOR_ZOOM=200`. Read by [`install`] and never written back, as `MXM_EDITOR_THEME`: a
+/// capture run (the plugin videos) needs the editor large without opening the zoom selector's
+/// popup, and must not change what the person at the machine chose.
+pub const ZOOM_ENV: &str = "MXM_EDITOR_ZOOM";
+
+/// A zoom step by its percentage, `150` or `150%`, spaces and case ignored; `None` for anything
+/// that is not one of the steps, which leaves the zoom as it is rather than guessing.
+#[must_use]
+pub fn zoom_from_name(name: &str) -> Option<f32> {
+    let name = name.trim();
+    let percent = name.strip_suffix('%').unwrap_or(name).trim();
+    ZOOM_STEPS
+        .iter()
+        .find(|(_, label)| label.trim_end_matches('%') == percent)
+        .map(|(zoom, _)| *zoom)
+}
+
 /// The zoom steps every editor offers, §4.2's 75–200% range.
 const ZOOM_STEPS: [(f32, &str); 5] = [
     (0.75, "75%"),
@@ -1420,6 +1438,13 @@ pub fn install(ctx: &egui::Context) {
     crate::typography::apply(ctx);
     ctx.set_theme(crate::theme::preference());
     crate::navigation::use_shared_keymap(ctx);
+    // The host resizes the window to the zoom, as it does when the selector sets it.
+    if let Some(zoom) = std::env::var(ZOOM_ENV)
+        .ok()
+        .and_then(|name| zoom_from_name(&name))
+    {
+        ctx.set_zoom_factor(zoom);
+    }
 }
 
 /// The output meter from a plugin's telemetry: the peak since the last frame, drawn with the clip
@@ -1642,11 +1667,23 @@ mod tests {
     use super::{
         AppBar, ModuleCard, PresetState, VERTICAL_METER_GREEN, VERTICAL_METER_RED,
         VERTICAL_METER_YELLOW, ViewBar, group, preset_browser, vertical_clip_colour,
-        vertical_meter_level,
+        vertical_meter_level, zoom_from_name,
     };
     use crate::space::{HAIRLINE, MIN_TARGET, SPACE_2};
     use crate::theme::LIGHT;
     use kittest::{NodeT, Queryable};
+
+    /// `MXM_EDITOR_ZOOM` names a step by its percentage; anything else is refused, the zoom left
+    /// as it is.
+    #[test]
+    fn a_zoom_step_is_read_by_its_percentage_and_anything_else_is_refused() {
+        assert_eq!(zoom_from_name("200"), Some(2.0));
+        assert_eq!(zoom_from_name(" 150% "), Some(1.5));
+        assert_eq!(zoom_from_name("75"), Some(0.75));
+        for refused in ["300", "2.0", "2", "", "big"] {
+            assert_eq!(zoom_from_name(refused), None, "{refused:?}");
+        }
+    }
 
     #[test]
     fn a_vertical_meter_uses_a_decibel_scale_from_minus_sixty_to_zero() {

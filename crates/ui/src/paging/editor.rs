@@ -21,6 +21,9 @@ pub struct Report {
     pub visible: Vec<(Key, Rect)>,
     /// The grid sheets drawn in the room the cards left (`super::sheets`). Never cards.
     pub sheets: Vec<Rect>,
+    /// Every card's title, on any page: filled only while the developer snapshot records
+    /// (`crate::dev`), and empty otherwise.
+    pub titles: Vec<(Key, String)>,
     pub scrolling: bool,
     pub compact_navigation: bool,
 }
@@ -33,6 +36,7 @@ impl Default for Report {
             viewport: Rect::NOTHING,
             visible: Vec::new(),
             sheets: Vec::new(),
+            titles: Vec::new(),
             scrolling: false,
             compact_navigation: false,
         }
@@ -579,6 +583,12 @@ fn show_source(
         compact_navigation: compact,
         ..Default::default()
     };
+    if crate::dev::on() {
+        report.titles = items
+            .iter()
+            .map(|item| (item.key, item.card.title.to_owned()))
+            .collect();
+    }
     if let Some(page) = runtime.state.plan.pages.get(selected) {
         let indices: Vec<_> = page
             .cards

@@ -1168,6 +1168,7 @@ fn segmented_impl(
             }
         });
     });
+    crate::dev::note_choice(ui, crate::dev::Kind::Segmented, name, options, *selected);
 
     if owns_value_keys(ui, focused) {
         changed |= segmented_keyboard(ui, selected, options.len(), default_cell);
@@ -2378,6 +2379,7 @@ fn selector_caret(
         // every one of them would have been a control the keyboard could see on screen and never
         // touch.
         crate::navigation::mark(ui, &response, response.rect);
+        crate::dev::note_choice(ui, crate::dev::Kind::Selector, label, options, *selected);
         // Not while the menu is up. Its own list is what the arrows are walking then, and egui
         // owns that keyboard.
         if open.is_none() && owns_value_keys(ui, response.has_focus()) {
@@ -2782,6 +2784,10 @@ fn segmented_waves_impl(
             });
         }
     });
+    if crate::dev::on() {
+        let names: Vec<&str> = options.iter().map(|(_, name)| *name).collect();
+        crate::dev::note_choice(ui, crate::dev::Kind::Segmented, label, &names, *selected);
+    }
 
     if owns_value_keys(ui, focused) {
         changed |= segmented_keyboard(ui, selected, options.len(), default_cell);
@@ -2837,6 +2843,7 @@ pub fn toggle_wave(
         );
     }
     crate::navigation::mark(ui, &response, rect);
+    crate::dev::note_toggle(ui, name, *on);
     if response.has_focus() {
         focus_ring(ui, tokens, rect);
     }
@@ -2955,6 +2962,7 @@ pub fn toggle_sized(
     // Beside the focus ring because the two are the same fact seen from two sides: this is the
     // control the keyboard can reach, and that is what it looks like when it has.
     crate::navigation::mark(ui, &response, rect);
+    crate::dev::note_toggle(ui, name, *on);
 
     if response.has_focus() {
         focus_ring(ui, tokens, rect);
@@ -3043,6 +3051,7 @@ pub fn toggle_compact(
     }
 
     crate::navigation::mark(ui, &response, rect);
+    crate::dev::note_toggle(ui, label, *on);
     if response.has_focus() {
         focus_ring(ui, tokens, rect);
     }
@@ -3149,6 +3158,7 @@ pub fn remove_mark(
     }
 
     crate::navigation::mark_unclaimed(ui, response.id, rect);
+    crate::dev::note_kind(ui, crate::dev::Kind::Remove, label);
     if response.has_focus() {
         focus_ring(ui, tokens, rect);
     }
@@ -4459,6 +4469,7 @@ fn paint_knob(
     // Beside the focus ring because the two are the same fact seen from two sides: this is the
     // control the keyboard can reach, and that is what it looks like when it has.
     crate::navigation::mark(ui, response, rect);
+    crate::dev::note_value(ui, crate::dev::Kind::Knob, param, normalised);
 
     if response.has_focus() {
         focus_ring(ui, tokens, rect);
@@ -4535,6 +4546,7 @@ fn paint_slider(
     // Beside the focus ring because the two are the same fact seen from two sides: this is the
     // control the keyboard can reach, and that is what it looks like when it has.
     crate::navigation::mark(ui, response, rect);
+    crate::dev::note_value(ui, crate::dev::Kind::Slider, param, normalised);
 
     if response.has_focus() {
         focus_ring(ui, tokens, rect);
@@ -4604,6 +4616,7 @@ fn paint_vertical_slider(
     );
     painter.rect_filled(handle_rect, RADIUS as f32, handle);
     crate::navigation::mark(ui, response, rect);
+    crate::dev::note_value(ui, crate::dev::Kind::SliderVertical, param, normalised);
     if response.has_focus() {
         focus_ring(ui, tokens, rect);
     }

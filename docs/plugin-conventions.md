@@ -823,6 +823,29 @@ runs, and egui runs `panel` when something asks it to; on a view where nothing a
 the pointer, so a view switch sent over the channel waited for a mouse that was not there
 (mono-02's Parameters view, seen). The meter wants the cadence anyway. Closed, nothing runs.
 
+### What the editor shows, for a tool that drives it: `MXM_DEV_SPOTS` and `MXM_EDITOR_ZOOM`
+
+Two more environment settings, read when the window opens and never written back, for a tool
+that operates an editor with the mouse (the workspace's plugin videos, 2026-12-01). Both live in
+`mxm-ui` and `mxm-editor`, so every plugin has them once it is locked on a kit that does, effects
+included: neither needs a note port.
+
+- **`MXM_DEV_SPOTS=<folder>`**: the editor writes `<folder>/<title>.json` (the title
+  `mxm_editor::create` is given, also its window's name) whenever what it shows changes, at most 20
+  times a second, atomically. It holds the window (points, pixels per point, zoom), the pager's
+  pages with their cards' titles and rectangles, the app bar's cards, every control the keyboard
+  cursor reaches (parameter id, card, kind, name, value, reading, rectangle, each cell with its
+  label), every leaf of the cards' layout trees by the plugin's key (a display the plugin draws,
+  `FilterResponse`), and every widget egui describes to screen readers (role, name, value apart):
+  the pager's entries, menus and their items, the preset button. All in points, from the window's
+  top left. `mxm_ui::dev` is the reference. Unset, nothing is recorded.
+- **`MXM_EDITOR_ZOOM=75|100|125|150|200`**: the editor opens at that zoom step, as if chosen in the
+  app bar, and the host resizes its window to match; anything else is ignored.
+- **A knob's travel counts once egui calls the press a drag**, 6 points after it
+  (`max_click_dist`): a tool turning a knob by Δ drags Δ × `DRAG_TRAVEL` plus those 6 points, and
+  reads the snapshot after to check (P1 of the plugin videos measured it: 100 px at 200 % moved
+  Cutoff 0.22, not 0.25).
+
 ## Per-note pitch expression is accepted; nothing else per-note is
 
 Every instrument handles **`NoteEvent::PolyTuning`** — CLAP's `CLAP_NOTE_EXPRESSION_TUNING`, which is

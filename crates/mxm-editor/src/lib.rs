@@ -50,11 +50,18 @@ pub trait Panel: Send + 'static {
 pub struct EditorApp<P: Panel> {
     panel: P,
     host: Option<GuiContext>,
+    /// The title [`create`] gave the window, which names the developer snapshot's file
+    /// (`mxm_ui::dev`, `MXM_DEV_SPOTS`).
+    title: String,
 }
 
 impl<P: Panel> EditorApp<P> {
     pub fn new(panel: P) -> Self {
-        Self { panel, host: None }
+        Self {
+            panel,
+            host: None,
+            title: String::new(),
+        }
     }
 
     pub fn panel(&self) -> &P {
@@ -88,6 +95,12 @@ impl<P: Panel> NiceEguiApp for EditorApp<P> {
         let Some(host) = self.host.clone() else {
             return;
         };
+        // Before the panel draws: the cursor's registry, the controls' notes, the pager's report
+        // and egui's accessibility tree all still describe the last frame. Nothing unless
+        // `MXM_DEV_SPOTS` is set.
+        if !self.title.is_empty() {
+            mxm_ui::dev::snapshot(ui.ctx(), &self.title);
+        }
         self.panel.ui(ui, &host);
         // VIEW past the editor's edge: the keys go back to the host's window, the one this window
         // is transient for or embedded in (newDAWn's `plans/plan-keyboard-reach.md`, S11). Where
@@ -137,7 +150,10 @@ pub fn create<P: Panel>(
             host_keys: Some(std::sync::Arc::new(mxm_ui::navigation::takes_key)),
             ..Default::default()
         },
-        EditorApp::new(panel),
+        EditorApp {
+            title: title.to_owned(),
+            ..EditorApp::new(panel)
+        },
     )
 }
 
