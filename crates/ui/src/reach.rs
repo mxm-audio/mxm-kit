@@ -436,6 +436,9 @@ struct Seen {
     tips: HashMap<NodeId, String>,
     /// The tips given this frame, so far.
     drawing: HashMap<NodeId, String>,
+    /// Every node with its role, name and value apart, where `widgets` keeps one label and drops
+    /// the role and plain text: `dev`'s snapshot, kept only while it records (`dev::on`).
+    described: Vec<crate::dev::Described>,
 }
 
 impl egui::Plugin for Seen {
@@ -455,6 +458,8 @@ impl egui::Plugin for Seen {
         };
         self.widgets.clear();
         self.parents.clear();
+        self.described.clear();
+        let describing = crate::dev::on();
         let before = std::mem::replace(&mut self.tips, std::mem::take(&mut self.drawing));
         for (id, node) in &update.nodes {
             for child in node.children() {
@@ -466,6 +471,9 @@ impl egui::Plugin for Seen {
             let tipped = self.tips.contains_key(id) && before.contains_key(id);
             if let Some(widget) = widget(*id, node, tipped) {
                 self.widgets.push(widget);
+            }
+            if describing && let Some(described) = describe_node(*id, node) {
+                self.described.push(described);
             }
         }
     }
@@ -513,6 +521,39 @@ fn widget(id: NodeId, node: &accesskit::Node, tipped: bool) -> Option<Widget> {
         kind,
         label,
     })
+}
+
+/// A node as `dev` records it: its role, name and value apart, and where it is. None without a
+/// place on screen.
+fn describe_node(id: NodeId, node: &accesskit::Node) -> Option<crate::dev::Described> {
+    let bounds = node.bounds()?;
+    let rect = Rect::from_min_max(
+        Pos2::new(bounds.x0 as f32, bounds.y0 as f32),
+        Pos2::new(bounds.x1 as f32, bounds.y1 as f32),
+    );
+    if !rect.is_positive() {
+        return None;
+    }
+    let text = |text: Option<&str>| {
+        text.map(str::trim)
+            .filter(|text| !text.is_empty())
+            .map(str::to_owned)
+    };
+    Some(crate::dev::Described {
+        node: id,
+        role: node.role(),
+        label: text(node.label()),
+        value: text(node.value()),
+        rect,
+    })
+}
+
+/// The widgets egui described on the last frame, for `dev`'s snapshot: empty unless it records,
+/// or before the cursor's first frame added the plugin.
+pub(crate) fn described(ctx: &Context) -> Vec<crate::dev::Described> {
+    ctx.plugin_opt::<Seen>()
+        .map(|seen| seen.lock().described.clone())
+        .unwrap_or_default()
 }
 
 fn request(target: NodeId, action: accesskit::Action) -> Event {

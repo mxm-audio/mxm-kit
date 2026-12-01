@@ -9,8 +9,9 @@ Parent: [`../../AGENTS.md`](../../AGENTS.md)
 Dark/Light resolution, bundled typography, the app-bar / view-bar / module-card shell, and the basic
 parameter controls. Modules: `theme`, `typography`, `space`, `visual`, `control`, `shell`,
 `browser`, `tree` (a card body as data), `flow`, `paging`, `navigation` (the keyboard cursor in
-every collection editor), `keymaps` (the keymap folder newDAWn and every editor share) and `reach`
-(the cursor over every widget, newDAWn's so far) — [NOTES.md § The modules](NOTES.md#the-modules). Each rule below has its
+every collection editor), `keymaps` (the keymap folder newDAWn and every editor share), `reach`
+(the cursor over every widget, newDAWn's so far) and `dev` (the developer snapshot,
+`MXM_DEV_SPOTS`) — [NOTES.md § The modules](NOTES.md#the-modules). Each rule below has its
 reasoning, history, measurements and holding tests in [NOTES.md](NOTES.md), under the same topic.
 
 # Ownership
@@ -198,6 +199,14 @@ Does **not** own labels, parameter bindings, or data. Plugins and the player sup
 - `navigation::stop` on a cardless surface. The cursor is painted, never laid out; concealed on a
   pointer press, revealed by the language's keys; the gate lives in `outline` and
   `control::focus_ring` (only where a cursor runs), never at call sites.
+
+## The developer snapshot — `dev`, [NOTES.md § The developer snapshot](NOTES.md#the-developer-snapshot)
+
+- **`MXM_DEV_SPOTS=<folder>`** writes `<folder>/<title>.json` (the conventions' *What the editor
+  shows*); unset, a note costs one static load, and nothing is recorded but while `dev::on()`.
+- **A control family notes itself beside its `navigation::mark`**, keyed as the registry is: a new
+  family adds its note there. `dev::snapshot` runs before the panel draws; `MXM_EDITOR_ZOOM` is
+  `shell::install`'s, never stored.
 
 ## Selectors and menus — [NOTES.md § Selectors and menus](NOTES.md#selectors-and-menus)
 

@@ -32,6 +32,10 @@ assets, an editor-open flag), each given the host's context.
   fork's patch: the owner of an embedded editor's window, or the window a floating one is transient
   for, nice-plug's `set_transient`). It is a request baseview carries out after the frame; calling
   the system inside it re-entered egui-baseview and aborted the host.
+- **The developer snapshot is taken before the panel draws** (`mxm_ui::dev::snapshot`, under the
+  title `create` was given, `MXM_DEV_SPOTS`): then the cursor's registry, the controls' notes, the
+  pager's report and egui's accessibility tree all describe the last frame. `EditorApp::new` keeps
+  its signature; an app made without `create` has no title and writes none.
 - Every plugin's window is resizable down to its minimum, the cards reflowing; scaling is the app
   bar's zoom. A plugin that needs another policy is a new decision here, not a local override.
 - MSRV is the GUI floor (1.95). The kit patches `egui-baseview` to the fork every plugin repository

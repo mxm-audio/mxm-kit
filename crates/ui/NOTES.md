@@ -16,6 +16,7 @@ the bank actions, rows in and actions out). `tree` is a card body as data, measu
 hidden cards and derives category-first navigation for every plugin editor. `navigation` is the keyboard cursor over that surface—a card, a parameter inside it and the
 value—and runs in every collection editor; `keymaps` is the keymap folder it and newDAWn read
 (below, *One keymap folder for the DAW and every editor*).
+`dev` writes the developer snapshot (below, *The developer snapshot*).
 
 ## Dependencies and threads
 
@@ -1406,3 +1407,26 @@ The substantive check is the design system's **§15 QA gate** (structure, themes
 interaction, audio safety and performance, originality), which is manual. Theme contrast is
 unit-tested; instrument harnesses can additionally test actual theme/zoom operation and view-tab
 semantics, but the whole visual gate is not automated.
+
+## The developer snapshot
+
+Made for the workspace's plugin videos (`plans/plan-plugin-videos.md`, private, P1, 2026-12-01): a
+capture drives an editor in a private X display with XTEST and has to know where each control is,
+what kind it is (a knob drags by `DRAG_TRAVEL`, a slider by position, the rest are clicked) and
+what it reads, for effects too, whose parameters the player's `dump` does not list.
+
+- **Why notes beside `mark`, not a second registry.** The cursor's registry (`Spot`) holds card,
+  key, rectangles and cells, drawn rather than declared; a note keyed the same way adds what the
+  family's own arguments hold, so the two can never disagree about which control is which.
+- **Why before the panel draws.** `run` rolls the registry at its start; read earlier, the current
+  list is the whole last frame, and the pager's report, the notes and reach's accessibility tree
+  are that same frame. `spots(ctx)`, which the cursor navigates, is a frame older.
+- **Why a leaf's key.** A plugin draws its displays itself (mono-01's `visuals::filter_response`);
+  the tree hands every leaf its rectangle, so the leaf's key names the display without a hook in
+  any plugin.
+- **Measured live on mono-01** (a debug build on this kit, the player in a private Xwayland at
+  `MXM_EDITOR_ZOOM=200`): the window opened at 2 × its reference size; every control's rectangle,
+  drawn over the window's own picture, sat on its control; Cutoff's reading matched the knob's
+  before and after a drag; a 1 s drag wrote 14 snapshots, never closer than 50 ms.
+- **Tests:** `dev::tests` (each family's kind, value, reading and cells; a page change; an
+  unchanged snapshot written once) and `shell`'s `a_zoom_step_is_read_by_its_percentage_and_anything_else_is_refused`.
