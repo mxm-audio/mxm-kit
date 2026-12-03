@@ -581,6 +581,7 @@ open = Enter
                 ("plugins", Key::Digit5),
                 ("parameters", Key::Digit6),
                 ("automation", Key::Digit7),
+                ("channel", Key::Digit8),
             ]
         );
         assert_eq!(
@@ -632,7 +633,8 @@ open = Enter
                     "mixer",
                     "plugins",
                     "parameters",
-                    "automation"
+                    "automation",
+                    "channel"
                 ],
                 "{stem}'s panels"
             );
