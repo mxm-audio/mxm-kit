@@ -574,14 +574,14 @@ open = Enter
         assert_eq!(
             panels,
             [
-                ("arrangement", Key::Digit1),
+                ("channel", Key::Digit1),
                 ("notes", Key::Digit2),
                 ("tracker", Key::Digit3),
                 ("mixer", Key::Digit4),
                 ("plugins", Key::Digit5),
                 ("parameters", Key::Digit6),
                 ("automation", Key::Digit7),
-                ("channel", Key::Digit8),
+                ("arrangement", Key::Digit8),
             ]
         );
         assert_eq!(
@@ -627,14 +627,14 @@ open = Enter
             assert_eq!(
                 panels,
                 [
-                    "arrangement",
+                    "channel",
                     "notes",
                     "tracker",
                     "mixer",
                     "plugins",
                     "parameters",
                     "automation",
-                    "channel"
+                    "arrangement"
                 ],
                 "{stem}'s panels"
             );
