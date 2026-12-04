@@ -30,7 +30,7 @@ uses writes.
 
 | Path | Scope |
 |---|---|
-| `src/lib.rs` | `Target`, `Bits`, `quantise`, `encode`, `write`, `write_atomic`, the three encoder adapters, the WAV size bound, the FLAC STREAMINFO correction, and the byte-level tests |
+| `src/lib.rs` | `Target`, `Bits`, `quantise`, `encode`, `write`, `write_atomic`, the three encoder adapters, the WAV size bound, the FLAC STREAMINFO correction and plain frames, and the byte-level tests |
 | `src/acid.rs` | The `acid` chunk append, **moved unchanged from the player's `sequencer/wav.rs`**, with its tests |
 
 Does **not** own: decoding (the sibling crate), gain, normalisation, dither, channel folding, or any
@@ -91,6 +91,19 @@ and 9,001 frames were refused, 4,096 opened, and ffmpeg decoded all of them. `fl
 fields to the block size through flacenc's own public `set_block_sizes`. Neither crate is patched.
 **No upstream report** — dropped by the owner (2026-09-15). Keep the correction while flacenc is pinned,
 and on any flacenc upgrade re-run the decode crate's round trips before removing it.
+
+## A FLAC frame is never larger than its samples written plain
+
+flacenc 0.5.1 finds each Rice partition's parameter by packing its estimated bits as
+`bits << 4 | parameter` in a `u32` (`rice.rs`, `PrcBitTable::minimizer`); a merged partition's
+estimate can pass 2^28, the shift wraps it small, and a hopeless parameter wins. Loud 24-bit audio
+meets it: white noise at −26 dBFS coded at 40 bits a sample, and a guitar sample's attack at 33 MB
+for 4,096 samples, which symphonia refused (2026-12-04, mxm-multisampler's GM Guitars). `flac()`
+rewrites any frame over its plain size as VERBATIM subframes, as the reference encoder falls back,
+through flacenc's public `Frame`, `FrameHeader` and `StreamInfo`; flacenc is not patched.
+`no_flac_frame_is_larger_than_its_samples_written_plain` holds the bound, and the decode crate's
+`a_flac_written_plain_where_flacenc_overflows_round_trips_exactly` the bits. Keep it while flacenc
+is pinned; on an upgrade, drop it only if both still pass without it.
 
 ## hound writes the canonical 44-byte header for 16-bit mono and stereo
 

@@ -241,6 +241,21 @@ pub struct Found {
     pub group: Option<String>,
 }
 
+/// **A bank whose folder the plugin names**, outside the presets root: MXM Multisampler's sample
+/// packs, each keeping the presets made for it in its own `user-presets/`, beside the samples they
+/// play (the owner, 2026-12-04: *"They should probably be save along the sample pack, since they
+/// would not work without them"*). Writable like any bank; listed whether or not its folder exists
+/// yet. The plugin hands them over ([`Library::with_bank_dirs`]); the library never looks itself.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BankDir {
+    /// Its origin, [`Origin::Bank`]`(key)`: stable, since a loaded preset's origin is saved with
+    /// the patch.
+    pub key: String,
+    /// The name the browser shows.
+    pub name: String,
+    pub dir: PathBuf,
+}
+
 /// Everything that can be loaded, and everywhere a preset can be written.
 ///
 /// **The root is injected, not looked up at the point of use.** `dirs::config_dir()` is called once,
@@ -251,6 +266,7 @@ pub struct Library {
     root: Option<PathBuf>,
     banks: Option<PathBuf>,
     found: Vec<Found>,
+    bank_dirs: Vec<BankDir>,
 }
 
 impl Library {
@@ -260,6 +276,7 @@ impl Library {
             root: user_root(clap_id),
             banks: banks_root(clap_id),
             found: Vec::new(),
+            bank_dirs: Vec::new(),
         }
     }
 
@@ -278,6 +295,7 @@ impl Library {
             root,
             banks,
             found: Vec::new(),
+            bank_dirs: Vec::new(),
         }
     }
 
@@ -287,6 +305,19 @@ impl Library {
     pub fn with_found(mut self, found: Vec<Found>) -> Self {
         self.found = found;
         self
+    }
+
+    /// This library with banks whose folders the plugin names ([`BankDir`]). A bank of the
+    /// presets root with the same key gives way to the plugin's.
+    #[must_use]
+    pub fn with_bank_dirs(mut self, bank_dirs: Vec<BankDir>) -> Self {
+        self.bank_dirs = bank_dirs;
+        self
+    }
+
+    /// The bank the plugin named with `key`, if it named one.
+    pub fn bank_dir(&self, key: &str) -> Option<&BankDir> {
+        self.bank_dirs.iter().find(|bank| bank.key == key)
     }
 
     pub fn root(&self) -> Option<&Path> {
@@ -308,9 +339,15 @@ impl Library {
             .then_some("this system has no config directory, so presets cannot be saved here")
     }
 
-    /// The directory a preset of `origin` lives in. `None` for the factory, whose folder is the
-    /// install's and is never written, and for a library with no root.
+    /// The directory a preset of `origin` lives in: a [`BankDir`]'s own folder, else under the
+    /// root. `None` for the factory, whose folder is the install's and is never written, and for a
+    /// library with no root.
     pub fn dir_for(&self, origin: &Origin) -> Option<PathBuf> {
+        if let Origin::Bank(key) = origin
+            && let Some(bank) = self.bank_dir(key)
+        {
+            return Some(bank.dir.clone());
+        }
         let root = self.root.as_ref()?;
         match origin {
             Origin::Factory => None,
@@ -319,7 +356,8 @@ impl Library {
         }
     }
 
-    /// The banks in the library: the user's own presets first, then every bank directory, by name.
+    /// The banks in the library: the user's own presets first, then every bank directory and every
+    /// [`BankDir`], by name.
     ///
     /// A directory without a readable [`BANK_FILE`] is still a bank — its presets are somebody's —
     /// under the directory's own name, carrying the problem.
@@ -331,14 +369,22 @@ impl Library {
             comment: String::new(),
             problem: None,
         }];
-        let Some(root) = self.root.as_ref() else {
-            return banks;
-        };
-        let Ok(dir) = std::fs::read_dir(root) else {
-            return banks;
-        };
-        let mut found: Vec<Bank> = Vec::new();
-        for entry in dir.flatten() {
+        let mut found: Vec<Bank> = self
+            .bank_dirs
+            .iter()
+            .map(|bank| Bank {
+                origin: Origin::Bank(bank.key.clone()),
+                name: bank.name.clone(),
+                author: String::new(),
+                comment: String::new(),
+                problem: None,
+            })
+            .collect();
+        let entries = self
+            .root
+            .as_ref()
+            .and_then(|root| std::fs::read_dir(root).ok());
+        for entry in entries.into_iter().flatten().flatten() {
             let path = entry.path();
             if !path.is_dir() {
                 continue;
@@ -376,6 +422,11 @@ impl Library {
                     problem: Some(format!("{BANK_FILE} could not be read: {why}")),
                 },
             };
+            if let Origin::Bank(key) = &bank.origin
+                && self.bank_dir(key).is_some()
+            {
+                continue;
+            }
             found.push(bank);
         }
         found.sort_by_key(|bank| bank.name.to_lowercase());
@@ -497,6 +548,7 @@ impl Library {
         std::fs::create_dir_all(&dir)
             .map_err(|e| format!("{} could not be made: {e}", dir.display()))?;
         if let Origin::Bank(name) = origin
+            && self.bank_dir(name).is_none()
             && !dir.join(BANK_FILE).exists()
         {
             write_atomically(
@@ -534,6 +586,9 @@ impl Library {
 
     /// Makes an empty bank of `name`, and hands back the origin to save into.
     pub fn new_bank(&self, name: &str, author: &str, clap_id: &str) -> Result<Origin, String> {
+        if self.bank_dir(name).is_some() {
+            return Err(format!("a bank called {name:?} is already here"));
+        }
         let origin = Origin::Bank(name.to_owned());
         let Some(dir) = self.dir_for(&origin) else {
             return Err(self
@@ -1241,6 +1296,57 @@ b.json
             Sandbox::names_in(&sandbox.root.join("cold-pads")),
             ["bank.json", "glass.json"]
         );
+    }
+
+    /// **A bank the plugin names keeps its presets in the plugin's folder** (a sample pack's
+    /// `user-presets/`): listed with the banks before its folder exists, saved, renamed and deleted
+    /// there with no `bank.json`, and never shadowed by a bank of the same key under the root.
+    #[test]
+    fn a_bank_dir_keeps_its_presets_where_the_plugin_says() {
+        let instrument = TestInstrument::new();
+        let sandbox = Sandbox::new("bank-dir-outside");
+        let pack = sandbox.home.join("pack").join("user-presets");
+        std::fs::create_dir_all(sandbox.root.join("gm-guitars")).unwrap();
+        std::fs::write(
+            sandbox.root.join("gm-guitars").join(BANK_FILE),
+            bank_info_json("gm-guitars", "", "", CLAP_ID),
+        )
+        .unwrap();
+        let bank_dir = || BankDir {
+            key: "gm-guitars".to_owned(),
+            name: "GM Guitars".to_owned(),
+            dir: pack.clone(),
+        };
+        let library = Library::at(Some(sandbox.root.clone())).with_bank_dirs(vec![bank_dir()]);
+        let banks = library.banks();
+        assert_eq!(
+            banks.iter().map(|b| b.name.as_str()).collect::<Vec<_>>(),
+            ["My presets", "GM Guitars"],
+            "listed before its folder exists, the root's bank of that key giving way"
+        );
+        let origin = Origin::Bank("gm-guitars".to_owned());
+        assert_eq!(banks[1].origin, origin);
+
+        let soft = Preset::capture("Soft", Category::Pluck, &instrument);
+        library.save(&soft, &origin).expect("saved in the pack");
+        assert_eq!(Sandbox::names_in(&pack), ["soft.json"], "no bank.json");
+        let entries = library.list(&instrument);
+        assert!(
+            entries
+                .iter()
+                .any(|e| e.name == "Soft" && e.origin == origin)
+        );
+
+        library.rename(&soft, "Softer", &origin).expect("renamed");
+        assert_eq!(Sandbox::names_in(&pack), ["softer.json"]);
+        library.delete("Softer", &origin).expect("deleted");
+        assert!(Sandbox::names_in(&pack).is_empty());
+        assert!(library.new_bank("gm-guitars", "", CLAP_ID).is_err());
+
+        // A library with nowhere of its own to write still writes into the plugin's folder.
+        let rootless = Library::at(None).with_bank_dirs(vec![bank_dir()]);
+        rootless.save(&soft, &origin).expect("saved without a root");
+        assert_eq!(Sandbox::names_in(&pack), ["soft.json"]);
     }
 
     #[test]

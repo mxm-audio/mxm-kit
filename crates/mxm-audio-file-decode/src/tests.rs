@@ -70,6 +70,28 @@ fn every_lossless_target_round_trips_exactly() {
 }
 
 #[test]
+fn a_flac_written_plain_where_flacenc_overflows_round_trips_exactly() {
+    // 24-bit white noise at −26 dBFS, stereo, with a short last block: flacenc 0.5.1 codes every
+    // frame of it past its plain size, so `mxm-audio-file` writes them plain (VERBATIM).
+    let mut state = 1u32;
+    let source: Vec<f32> = (0..2 * 9_001)
+        .map(|_| {
+            state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            ((state >> 8) as f32 / (1u32 << 24) as f32 * 2.0 - 1.0) * 0.05
+        })
+        .collect();
+    let (bytes, _) = encode(&source, 2, 48_000, Target::Flac(Bits::TwentyFour)).expect("encodes");
+    assert!(bytes.len() <= 2 * 9_001 * 3 + 200, "{} bytes", bytes.len());
+    let decoded = from_bytes(bytes, "flac", &roomy(Keep::AllUpTo(2))).expect("decodes");
+    assert_eq!(decoded.frames(), 9_001);
+    let expected: Vec<f32> = source
+        .iter()
+        .map(|&s| as_decoded(s, Bits::TwentyFour))
+        .collect();
+    assert_eq!(decoded.interleaved, expected);
+}
+
+#[test]
 fn a_file_is_judged_by_its_content_not_its_extension() {
     let (bytes, _) =
         encode(&signal(256, 1), 1, 48_000, Target::Flac(Bits::Sixteen)).expect("encodes");

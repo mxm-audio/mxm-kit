@@ -349,8 +349,16 @@ fn flac(samples: &[i32], channels: u16, rate: u32, bits: Bits) -> Result<Vec<u8>
         usize::from(bits.count()),
         rate as usize,
     );
-    let mut stream = flacenc::encode_with_fixed_block_size(&config, source, config.block_size)
+    let stream = flacenc::encode_with_fixed_block_size(&config, source, config.block_size)
         .map_err(|error| Error::Encoder(format!("{error:?}")))?;
+    let mut stream = plain_where_smaller(
+        stream,
+        samples,
+        usize::from(channels),
+        usize::from(bits.count()),
+        rate as usize,
+        config.block_size,
+    )?;
     // **STREAMINFO's minimum block size excludes the last block** (FLAC format, STREAMINFO), and for a
     // fixed-blocksize stream the reference encoder writes it equal to the maximum. flacenc 0.5.1 counts
     // the short final block, so any stream whose length is not a multiple of the block size declares
@@ -368,6 +376,68 @@ fn flac(samples: &[i32], channels: u16, rate: u32, bits: Bits) -> Result<Vec<u8>
         .write(&mut sink)
         .map_err(|error| Error::Encoder(format!("{error:?}")))?;
     Ok(sink.as_slice().to_vec())
+}
+
+/// **A frame flacenc codes larger than its samples written plain is written plain**: a VERBATIM
+/// subframe for each channel, as the reference encoder falls back. flacenc 0.5.1 finds each Rice
+/// partition's parameter by packing the bits it estimates as `bits << 4 | parameter` in a `u32`
+/// (`rice.rs`, `PrcBitTable::minimizer`), but a merged partition's estimate can pass 2^28, and the
+/// shift wraps it to a small number that wins. Loud 24-bit audio meets it: white noise at −26 dBFS
+/// coded at 40 bits a sample, and a guitar's attack at 33 MB for 4,096 samples, past the 24 bits
+/// STREAMINFO keeps a frame's size in. Built through flacenc's public API; flacenc is not patched.
+fn plain_where_smaller(
+    stream: flacenc::component::Stream,
+    samples: &[i32],
+    channels: usize,
+    bits: usize,
+    rate: usize,
+    block_size: usize,
+) -> Result<flacenc::component::Stream, Error> {
+    use flacenc::component::{
+        BitRepr, ChannelAssignment, Frame, FrameHeader, FrameOffset, Stream, StreamInfo, SubFrame,
+        Verbatim,
+    };
+    let encoder = |error: flacenc::error::VerifyError| Error::Encoder(format!("{error:?}"));
+    // The samples alone, without the headers: a frame over it is surely over its plain frame.
+    let over = |frame: &Frame| frame.count_bits() > channels * frame.block_size() * bits;
+    let frames = || (0..stream.frame_count()).filter_map(|n| stream.frame(n));
+    if !frames().any(over) {
+        return Ok(stream);
+    }
+    let mut info = StreamInfo::new(rate, channels, bits).map_err(encoder)?;
+    info.set_md5_digest(stream.stream_info().md5_digest());
+    let mut out = Stream::with_stream_info(info);
+    for (n, frame) in frames().enumerate() {
+        if !over(frame) {
+            out.add_frame(frame.clone());
+            continue;
+        }
+        let len = frame.block_size();
+        let start = n * block_size * channels;
+        let block = &samples[start..start + len * channels];
+        let header = FrameHeader::new(
+            len,
+            ChannelAssignment::Independent(channels as u8),
+            bits,
+            rate,
+            FrameOffset::Frame(n as u32),
+        )
+        .map_err(encoder)?;
+        let subframes = (0..channels)
+            .map(|c| {
+                let channel: Vec<i32> = block.iter().skip(c).step_by(channels).copied().collect();
+                Verbatim::new(&channel, bits).map(SubFrame::from)
+            })
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(encoder)?;
+        let plain = Frame::new(header, subframes.into_iter()).map_err(encoder)?;
+        out.add_frame(if plain.count_bits() < frame.count_bits() {
+            plain
+        } else {
+            frame.clone()
+        });
+    }
+    Ok(out)
 }
 
 #[cfg(test)]
@@ -537,6 +607,33 @@ mod tests {
         )
         .expect("encodes");
         assert_eq!(&bytes[0..4], b"fLaC");
+    }
+
+    /// 24-bit white noise at −26 dBFS, from a fixed linear congruential generator.
+    pub(crate) fn loud_noise(frames: usize) -> Vec<f32> {
+        let mut state = 1u32;
+        (0..frames)
+            .map(|_| {
+                state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                ((state >> 8) as f32 / (1u32 << 24) as f32 * 2.0 - 1.0) * 0.05
+            })
+            .collect()
+    }
+
+    #[test]
+    fn no_flac_frame_is_larger_than_its_samples_written_plain() {
+        // flacenc 0.5.1 alone coded this block at 40 bits a sample, over the 24 of plain samples.
+        let (bytes, _) = encode(
+            &loud_noise(4_096),
+            1,
+            48_000,
+            Target::Flac(Bits::TwentyFour),
+        )
+        .expect("encodes");
+        // "fLaC", STREAMINFO with its block header, then one frame: a header and CRC of at most
+        // 18 bytes, a subframe header of 1, and the samples at 3 bytes each.
+        let plain = 4 + 4 + 34 + 18 + 1 + 4_096 * 3;
+        assert!(bytes.len() <= plain, "{} bytes, plain {plain}", bytes.len());
     }
 
     #[test]

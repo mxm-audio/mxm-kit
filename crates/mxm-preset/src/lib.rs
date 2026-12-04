@@ -41,10 +41,10 @@ pub use identity::{
     snapshot,
 };
 pub use library::{
-    BANK_EXTENSION, BANK_FILE, Bank, BankFile, BankInfo, Entry, Found, ImportRefused, Library,
-    ORDER_FILE, banks_root, dir_name, factory, factory_dir, factory_dir_under, favourite_key,
-    file_name, is_favourite, open_folder, read_factory_dir, read_favourites, user_root,
-    write_favourites,
+    BANK_EXTENSION, BANK_FILE, Bank, BankDir, BankFile, BankInfo, Entry, Found, ImportRefused,
+    Library, ORDER_FILE, banks_root, dir_name, factory, factory_dir, factory_dir_under,
+    favourite_key, file_name, is_favourite, open_folder, read_factory_dir, read_favourites,
+    user_root, write_favourites,
 };
 pub use transaction::{
     DeferredBeginError, DeferredContent, DeferredPresetTransaction, DeferredRequest,
@@ -194,6 +194,15 @@ pub trait Instrument {
     /// and after the identity is installed. Either way, act on what the instrument holds itself,
     /// never on live parameter values or [`Self::identity`].
     fn patch_replaced(&self) {}
+
+    /// **The bank a new save of the current patch belongs in**, by its key, where the patch needs
+    /// what that bank's folder sits beside: MXM Multisampler names the sample pack its instrument
+    /// comes from, so a preset is saved with the samples it plays ([`BankDir`]). Save As takes it
+    /// when the library has that bank. `None`, the default, leaves Save As to the loaded preset's
+    /// bank, the bank being browsed, or the user's own.
+    fn save_bank(&self) -> Option<String> {
+        None
+    }
 
     /// Whether this parameter describes the **loaded source** rather than the patch around it.
     ///
