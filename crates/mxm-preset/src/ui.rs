@@ -364,9 +364,15 @@ impl PresetUi {
             .map_or(Category::Uncategorised, |preset| preset.category)
     }
 
-    /// Where a Save As from the current patch goes: the loaded preset's bank, else the bank the
-    /// browser is looking at, else the user's own.
+    /// Where a Save As from the current patch goes: the bank the instrument says the patch belongs
+    /// in ([`Instrument::save_bank`]) when the library has it, else the loaded preset's bank, else
+    /// the bank the browser is looking at, else the user's own.
     fn origin_for_save_as(&self, instrument: &dyn Instrument) -> Origin {
+        if let Some(key) = instrument.save_bank()
+            && self.library.bank_dir(&key).is_some()
+        {
+            return Origin::Bank(key);
+        }
         match loaded(instrument).origin() {
             Some(Origin::Bank(bank)) => Origin::Bank(bank.clone()),
             _ => match &self.bank_filter {
@@ -1582,6 +1588,55 @@ mod tests {
                 .any(|problem| problem.contains("does not accept"))
         );
         assert_eq!(host.0.load(std::sync::atomic::Ordering::Relaxed), 0);
+    }
+
+    /// An instrument whose patch belongs in the bank `pack` ([`Instrument::save_bank`]).
+    struct Packed(TestInstrument);
+
+    impl Instrument for Packed {
+        fn clap_id(&self) -> &'static str {
+            self.0.clap_id()
+        }
+        fn version(&self) -> &'static str {
+            self.0.version()
+        }
+        fn parameters(&self) -> Vec<(&'static str, &dyn mxm_params::ErasedParam)> {
+            self.0.parameters()
+        }
+        fn identity(&self) -> &std::sync::RwLock<crate::PresetIdentity> {
+            self.0.identity()
+        }
+        fn factory_files(&self) -> Vec<(String, String)> {
+            self.0.factory_files()
+        }
+        fn save_bank(&self) -> Option<String> {
+            Some("pack".to_owned())
+        }
+    }
+
+    /// **Save As goes to the bank the instrument names**, ahead of the bank being browsed, when the
+    /// library has it; a bank the library lacks is passed over, never made up under the root.
+    #[test]
+    fn save_as_goes_to_the_bank_the_instrument_names_when_the_library_has_it() {
+        let instrument = Packed(TestInstrument::new());
+        let with = Library::at(None).with_bank_dirs(vec![crate::BankDir {
+            key: "pack".to_owned(),
+            name: "The pack".to_owned(),
+            dir: std::env::temp_dir().join("mxm-preset-never-written"),
+        }]);
+        let mut presets = PresetUi::at(with, &instrument);
+        presets.bank_filter = Some(Origin::Bank("Elsewhere".to_owned()));
+        assert_eq!(
+            presets.origin_for_save_as(&instrument),
+            Origin::Bank("pack".to_owned())
+        );
+        let without = PresetUi::at(Library::at(None), &instrument);
+        assert_eq!(without.origin_for_save_as(&instrument), Origin::User);
+        assert_eq!(
+            presets.origin_for_save_as(&instrument.0),
+            Origin::Bank("Elsewhere".to_owned()),
+            "an instrument that names none keeps the browsed bank"
+        );
     }
 
     /// An asset instrument that records the order the seam calls it in.

@@ -50,6 +50,11 @@ The seams ([NOTES.md § The instrument's seams in full](NOTES.md#the-instruments
   `Library::with_found`; they list after the installed set as `Origin::Factory`, each `Entry` carrying
   its folder as `group`. **The library never looks anywhere itself.** An effect is an instrument
   here: four parameters or eighty, the crate does not know the difference.
+- **A bank in a folder the plugin names** (`BankDir`, `Library::with_bank_dirs`; MXM
+  Multisampler's sample packs, the owner, 2026-12-04): an `Origin::Bank(key)` whose files live in
+  the plugin's folder, writable without a `bank.json`, listed before the folder exists, winning
+  over a root bank of that key. `Instrument::save_bank` (default `None`) names the bank a Save As
+  of the current patch belongs in, taken ahead of every other when the library has it.
 - **Factory-preserved patch parameters** (`is_factory_preserved`, `mxm-fx-delay`'s Mix): consulted
   only on trusted `Origin::Factory` provenance from the installed folder, never a JSON claim;
   independent of `is_source_owned`.
@@ -128,7 +133,8 @@ left three mono-08 files storing low-range readings beside Mod high on.
 
 ## A bank is a directory here and one file on the wire
 
-- `Origin::Bank(name)` lives in `presets/<dir_name(name)>/` with a `bank.json`; *My presets*
+- `Origin::Bank(name)` lives in `presets/<dir_name(name)>/` with a `bank.json`, unless the plugin
+  named its folder (`BankDir`, above); *My presets*
   (`Origin::User`) is always first in `Library::banks()`. Save, Rename, Delete and *exists* take the
   origin; **a factory preset refuses every one**. The directory's name wins over the file's.
 - **On the wire a bank is one file**, `<name>.mxmbank.json`, in `banks/` beside `presets/`.
