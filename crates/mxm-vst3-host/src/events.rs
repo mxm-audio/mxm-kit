@@ -1,10 +1,17 @@
 //! `IEventList`: the note events of one block, fixed in size so the audio thread never allocates,
 //! and the VST3 events CLAP's notes and MIDI become.
 
+use clack_plugin::events::event_types::NoteExpressionType;
 use std::cell::{Cell, UnsafeCell};
-use vst3::Steinberg::Vst::Event_::EventTypes_::{kNoteOffEvent, kNoteOnEvent, kPolyPressureEvent};
+use vst3::Steinberg::Vst::Event_::EventTypes_::{
+    kNoteExpressionValueEvent, kNoteOffEvent, kNoteOnEvent, kPolyPressureEvent,
+};
+use vst3::Steinberg::Vst::NoteExpressionTypeIDs_::{
+    kBrightnessTypeID, kPanTypeID, kTuningTypeID, kVolumeTypeID,
+};
 use vst3::Steinberg::Vst::{
-    Event, IEventList, IEventListTrait, NoteOffEvent, NoteOnEvent, PolyPressureEvent,
+    Event, IEventList, IEventListTrait, NoteExpressionValueEvent, NoteOffEvent, NoteOnEvent,
+    PolyPressureEvent,
 };
 use vst3::Steinberg::{int32, kInvalidArgument, kResultFalse, kResultOk, tresult};
 use vst3::{Class, ComWrapper};
@@ -153,4 +160,113 @@ pub(crate) fn poly_pressure(
         noteId: note_id,
     };
     event
+}
+
+/// A CLAP note expression as the VST3 event it becomes, by the SDK's predefined conversions
+/// (`ivstnoteexpression.h`): tuning in semitones to `kTuningTypeID`, `0.5 + st / 240`; volume (0 to
+/// 4, 1 being 0 dB) to `kVolumeTypeID`, a quarter of it; pan (0 left, 1 right) and brightness as
+/// they are; pressure as polyphonic pressure. Each is clamped to 0 to 1. Any other type and a value
+/// that isn't finite become nothing.
+pub(crate) fn note_expression(
+    offset: u32,
+    kind: NoteExpressionType,
+    value: f64,
+    (channel, pitch, note_id): (i16, i16, i32),
+) -> Option<Event> {
+    if !value.is_finite() {
+        return None;
+    }
+    let (type_id, value) = match kind {
+        NoteExpressionType::Tuning => (kTuningTypeID, 0.5 + value / 240.0),
+        NoteExpressionType::Volume => (kVolumeTypeID, value / 4.0),
+        NoteExpressionType::Pan => (kPanTypeID, value),
+        NoteExpressionType::Brightness => (kBrightnessTypeID, value),
+        NoteExpressionType::Pressure => {
+            let pressure = value.clamp(0.0, 1.0) as f32;
+            return Some(poly_pressure(offset, channel, pitch, pressure, note_id));
+        }
+        // Vibrato, expression, and any type CLAP adds.
+        _ => return None,
+    };
+    let mut event = event(offset, kNoteExpressionValueEvent as u32);
+    event.__field0.noteExpressionValue = NoteExpressionValueEvent {
+        typeId: type_id as u32,
+        noteId: note_id,
+        value: value.clamp(0.0, 1.0),
+    };
+    Some(event)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The type, note ID and value of a note expression event.
+    fn expression(event: &Event) -> (u32, i32, f64) {
+        assert_eq!(event.r#type, kNoteExpressionValueEvent as u16);
+        // SAFETY: the type says which field of the union is set.
+        let value = unsafe { event.__field0.noteExpressionValue };
+        (value.typeId, value.noteId, value.value)
+    }
+
+    #[test]
+    fn clap_note_expressions_translate_to_vst3_events() {
+        let target = (0, 60, 17);
+        let made = |kind, value| note_expression(5, kind, value, target).unwrap();
+
+        let tuning = made(NoteExpressionType::Tuning, 12.0);
+        assert_eq!(tuning.sampleOffset, 5);
+        assert_eq!(expression(&tuning), (kTuningTypeID as u32, 17, 0.55));
+        assert_eq!(
+            expression(&made(NoteExpressionType::Tuning, -120.0)),
+            (kTuningTypeID as u32, 17, 0.0)
+        );
+        // Past VST3's ±120 semitones, the end of its range.
+        assert_eq!(expression(&made(NoteExpressionType::Tuning, 200.0)).2, 1.0);
+        assert_eq!(
+            expression(&made(NoteExpressionType::Volume, 1.0)),
+            (kVolumeTypeID as u32, 17, 0.25)
+        );
+        assert_eq!(
+            expression(&made(NoteExpressionType::Pan, 0.25)),
+            (kPanTypeID as u32, 17, 0.25)
+        );
+        assert_eq!(
+            expression(&made(NoteExpressionType::Brightness, 0.75)),
+            (kBrightnessTypeID as u32, 17, 0.75)
+        );
+
+        let pressure = made(NoteExpressionType::Pressure, 0.5);
+        assert_eq!(pressure.r#type, kPolyPressureEvent as u16);
+        // SAFETY: as above.
+        let pressure = unsafe { pressure.__field0.polyPressure };
+        assert_eq!(
+            (
+                pressure.channel,
+                pressure.pitch,
+                pressure.pressure,
+                pressure.noteId
+            ),
+            (0, 60, 0.5, 17)
+        );
+
+        for kind in [NoteExpressionType::Vibrato, NoteExpressionType::Expression] {
+            assert!(note_expression(0, kind, 0.5, target).is_none());
+        }
+    }
+
+    #[test]
+    fn non_finite_note_expression_is_dropped() {
+        for value in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            for kind in [
+                NoteExpressionType::Tuning,
+                NoteExpressionType::Volume,
+                NoteExpressionType::Pan,
+                NoteExpressionType::Brightness,
+                NoteExpressionType::Pressure,
+            ] {
+                assert!(note_expression(0, kind, value, (0, 60, 1)).is_none());
+            }
+        }
+    }
 }

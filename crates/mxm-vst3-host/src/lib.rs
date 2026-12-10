@@ -20,6 +20,7 @@
 //! | `process` | `IAudioProcessor::process`: parameter changes, note events, the transport |
 //! | `params` | `IEditController` parameters; stepped ones as their steps, the rest normalised |
 //! | parameter modulation | added to the parameter's value before it reaches the processor |
+//! | a note's expressions (`NoteExpressionEvent`) | `kNoteExpressionValueEvent` by the SDK's predefined types (tuning, volume, pan, brightness); pressure as `kPolyPressureEvent` |
 //! | `state` | the component's and the controller's state, in one blob |
 //! | `audio-ports` / `note-ports` | the main audio buses, then the other output buses (aux outputs), each port's id its bus index; the first event bus |
 //! | `audio-ports-config` | with aux outputs: "All outputs", then "Main only", the aux buses switched by `activateBus` |

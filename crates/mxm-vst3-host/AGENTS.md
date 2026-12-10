@@ -59,6 +59,11 @@ CLAP to VST3, is the table in `src/lib.rs`.
 - **Values:** a continuous parameter is its normalised value, a stepped one its step
   (`params::to_clap`, the SDK's rule). CLAP modulation is added before the processor hears it; the
   controller keeps showing the value.
+- **A note's expressions** (CLAP `NoteExpressionEvent`) become VST3 note expression events by the
+  SDK's fixed conversions (`events::note_expression`): tuning, volume, pan and brightness, and
+  pressure as polyphonic pressure; vibrato, expression, an all-keys target and a value that isn't
+  finite are dropped. The plugin isn't asked which types it takes (`INoteExpressionController`):
+  one ignores a type it doesn't.
 - **The ports are the main buses, then every other output bus with channels**, in bus order: the
   aux outputs, a drum machine's per-slot ones (newDAWn's tracks fed from a port). An instrument's
   input is not offered (hosts take an instrument as a source without one), nor an aux input (a

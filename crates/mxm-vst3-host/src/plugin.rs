@@ -12,7 +12,7 @@
 //! processor hears value plus modulation while the controller keeps showing the value.
 
 use crate::component::{Bus, Component, Layout};
-use crate::events::{EventList, note_off, note_on, poly_pressure};
+use crate::events::{EventList, note_expression, note_off, note_on, poly_pressure};
 use crate::gui::Editor;
 use crate::handler::{Edit, HandlerState};
 use crate::module::{ClassInfo, Module};
@@ -44,8 +44,9 @@ use clack_extensions::state::{HostState, PluginState, PluginStateImpl};
 use clack_extensions::tail::{PluginTail, PluginTailImpl, TailLength};
 use clack_extensions::timer::PluginTimer;
 use clack_plugin::events::event_types::{
-    MidiEvent, NoteChokeEvent, NoteOffEvent, NoteOnEvent, ParamGestureBeginEvent,
-    ParamGestureEndEvent, ParamModEvent, ParamValueEvent, TransportEvent, TransportFlags,
+    MidiEvent, NoteChokeEvent, NoteExpressionEvent, NoteOffEvent, NoteOnEvent,
+    ParamGestureBeginEvent, ParamGestureEndEvent, ParamModEvent, ParamValueEvent, TransportEvent,
+    TransportFlags,
 };
 use clack_plugin::events::{Match, Pckn, UnknownEvent};
 use clack_plugin::prelude::*;
@@ -1235,6 +1236,13 @@ impl AudioProcessor<'_> {
             if let Some((channel, key, id)) = note_target(event.pckn()) {
                 self.input_events
                     .push(note_off(time, channel, key, 0.0, id));
+            }
+        } else if let Some(event) = event.as_event::<NoteExpressionEvent>() {
+            // One note's expression; one for every key is a channel's, which VST3 has no event for.
+            if let (Some(target), Some(kind)) = (note_target(event.pckn()), event.expression_type())
+                && let Some(expression) = note_expression(time, kind, event.value(), target)
+            {
+                self.input_events.push(expression);
             }
         } else if let Some(event) = event.as_event::<MidiEvent>() {
             self.midi(time, event.data());
