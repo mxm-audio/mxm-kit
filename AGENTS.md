@@ -13,8 +13,9 @@ collection's filter, oscillator and modulation theory ([NOTES.md § What the kit
 
 The MXM products — the instruments and effects, MXM Player, newDAWn — are GPL-3.0, each in its own
 repository under [github.com/mxm-audio](https://github.com/mxm-audio), and take this kit as a git
-dependency on its `main`, locked to a commit. Until 2026-10 all of it was one repository
-(`mxm-collection`); references to `plans/` name its design history.
+dependency on its `main`, locked to a commit. Until 2026-10 all of it was one repository,
+the monorepo. A `plans/plan-…` cited here with no repository named is one of the monorepo's
+design documents, which are not in this repository.
 
 Reference-quality open source: clarity beats cleverness, and every nontrivial algorithm names the
 technique or paper it comes from.
