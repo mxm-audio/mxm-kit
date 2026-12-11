@@ -10,9 +10,9 @@ dropped; the few lines that described the monorepo are kept and marked *Since th
 
 Paths are as in a plugin repository: `plugins/<plugin>/…` and `crates/<plugin>-dsp/…` are in that
 plugin's own repository (`https://github.com/mxm-audio/<plugin>`), `apps/mxm-player/…` is in
-[mxm-player](https://github.com/mxm-audio/mxm-player), the shared `crates/…` (`ui`, `mxm-preset`,
-`mxm-modulation`, `mxm-tempo`, `mxm-plugin-test` and the rest) and `docs/…` are in this kit, and
-`plans/…` and `scripts/…` are in the private archive.
+[mxm-player](https://github.com/mxm-audio/mxm-player), and the shared `crates/…` (`ui`,
+`mxm-preset`, `mxm-modulation`, `mxm-tempo`, `mxm-plugin-test` and the rest) and `docs/…` are in
+this kit.
 
 # The plugins
 The plugins the collection ships, each a CLAP and a VST3. Each is a thin nice-plug shell over a framework-free DSP
@@ -349,8 +349,7 @@ cheap to get right at intake and a re-release of ids to fix afterwards.
   narrowing the reach, which they declined. The *Parameters* rule on pitch spans, applied to a route.
   **Only a machine pitch column wider than ±24 semitones** takes one
   (`mxm_modulation_params::reading::Fader`); every other amount is linear.
-- **Every modulation means the same on every instrument** (the owner, 2026-09-26;
-  `plans/plan-modulation-standard.md`, in the private archive). Publish the
+- **Every modulation means the same on every instrument** (the owner, 2026-09-26). Publish the
   performance sources through `mxm_modulation::standard` — Key the glided note, **Velocity `v − 1`**,
   Wheel and Pressure 0…1, Bend the lever, Random `2u − 1` — so every route does nothing at its
   source's rest. A path the machine had keeps the machine's reach; **an added path from a
@@ -375,10 +374,9 @@ cheap to get right at intake and a re-release of ids to fix afterwards.
   where a tail takes seconds to reach exact zero, as `mxm-mono-08`'s optical gates do), and
   `mxm_plugin_test::routing_checks`'s `amounts` in the plugin, each falsified once.
 
-A new instrument starts on it. An existing one converts under
-`plans/plan-modulation-routing.md` (in the private archive) M5, which names the
-conversions still owed. Read [`docs/code-review-notes.md`](code-review-notes.md) §7 before
-converting: five of its lessons were found twice, on two conversions.
+A new instrument starts on it, and an existing one converts to it. Read
+[`docs/code-review-notes.md`](code-review-notes.md) §7 before converting: five of its lessons were
+found twice, on two conversions.
 
 ## Smooth signals, not coefficients
 
@@ -620,9 +618,6 @@ Every synced control follows one contract:
   reads a position every sample with no ramp of its own, it goes through the control's own smoother
   (mxm-shimmer's `follow_tempo`), never at once. A rate or a per-grain draw needs neither.
 
-`plans/plan-tempo-sync-controls.md` (in the private archive) owns the rollout
-inventory.
-
 ### Editable models: what is a parameter and what is state
 
 When a plugin exposes an editable model — a filter voicing, a calibration, anything with a "save as
@@ -744,9 +739,9 @@ An effect whose DSP is not in a crate of its own yet is not an exception to the 
 before it: extract it as this collection extracts anything, on the strength of the second consumer.
 
 **Promoted so far**: `mxm-poly-06`'s chorus (`mxm-chorus-06`) and `mxm-mono-00`'s spring reverb
-(`mxm-folded-spring`). **Waiting**: `mxm-mono-00`'s phaser and delay, which
-`plans/plan-mxm-fx-collection.md` §1 (in the private archive) holds back until each has a researched reference box and a
-creative identity — not a doubt about promoting them, a doubt about what to call them.
+(`mxm-folded-spring`). **Waiting**: `mxm-mono-00`'s phaser and delay, held back until each has a
+researched reference box and a creative identity — not a doubt about promoting them, a doubt about
+what to call them.
 
 **`mxm-bucket-delay` is not that promotion**, and the names are close enough to be worth separating
 here. It is a new product built on the bucket brigade device
@@ -790,8 +785,8 @@ editor honouring them at the top of
 `panel`. A plugin with no expander answers CC 118 with nothing, and says so. Each plugin's
 `the_developer_channel_is_off_unless_the_environment_asked_for_it` holds the gate.
 
-`scripts/capture_editor.ps1` (in the private archive since the split; no product repository has
-it) is the screenshot run that channel exists for: it opens an editor
+`scripts/capture_editor.ps1` (no product repository has it) is the screenshot run that channel
+exists for: it opens an editor
 through the player, chooses a category (`-Category`, or its permanent CC address via `-View`),
 theme (`-Theme`, via `MXM_EDITOR_THEME`), zoom and size, and captures the editor window rather than
 the screen. It selects the first card of a category, not every page in a split category. With

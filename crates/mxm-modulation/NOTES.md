@@ -80,7 +80,7 @@ The owner's ruling of 2026-09-26, after *Amplitude ← Velocity* at +100 % was i
 machine never had reaches the same distance on every instrument.** It is the one deliberate
 exception to *don't pre-generalise* here, because a meaning written ten times is ten meanings — the
 audit found Velocity → Pitch at full was 7, 12, 24 or 144 semitones depending on where it was
-patched. `plans/plan-modulation-standard.md` (in the private archive) is the rollout and the rulings.
+patched.
 
 **`conformance`** (feature `conformance`) is the proof, and every converted instrument runs it
 from its own tests over a `Declaration` of its real graph: offers equal `offer`, **every pair

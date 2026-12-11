@@ -33,8 +33,8 @@ licence it has**, and the rules below run from that:
   identity and interface — hardware architecture may inspire the DSP, and it never dictates the
   panel. A faithful filter behind an original interface is exactly the intent, and *warts and all*
   stops at the DSP: `docs/MXM_DESIGN_SYSTEM.md` is normative, there are no hardware-replica UIs, and
-  a machine's **interface** limitations are the one thing a copy is free to improve. `todo.txt` (the
-  monorepo's, in the private archive since the split) asks for exactly that — a TB-303 "with a better interface", its glide moved into the synth where a
+  a machine's **interface** limitations are the one thing a copy is free to improve. The owner asked
+  for exactly that — a TB-303 "with a better interface", its glide moved into the synth where a
   keyboard player can reach it.
 - **No effect that was not on the original instrument** (the owner's ruling, 2026-09-02). Effects are
   their own collection *and* an effect the machine shipped with is part of the machine — the second
@@ -142,8 +142,7 @@ ruling, 2026-09-03, for the effects collection. `mxm-<effect>-<NN>` where `<NN>`
 box, or a descriptive name where no box has a number to key. `mxm-chorus-06` keeps the `06` because
 it is specifically the 106's chorus circuit sold separately, with the circuit's positions as its
 presets and proved equal to the built-in at each; a plug-out effect with no box behind it gets no
-number and no product until a box is chosen (`plans/plan-mxm-fx-collection.md` §1, in the private
-archive).
+number and no product until a box is chosen.
 
 **A new effect takes `mxm-fx-<effect>`** — the owner's ruling, 2026-09-16, taken when `mxm-fx-curve`
 was proposed and the paragraph above was found not to permit it. The prefix marks the effects
@@ -200,10 +199,10 @@ relicensing everything.
 The research behind the copies — what a machine, an effect or a filter family *does*, read off
 its own manuals, service notes, schematics and recordings — lives in a separate, **private**
 repository, conventionally a sibling checkout at `../01-mxm-collection-research`
-(`maxmcorp/mxm-collection-research`, split from this one on 2026-09-04; *since the split*, kept
-beside the monorepo in the private archive, not beside any product repository). It is private because it
-holds third-party material. Research source material stays in that repository; fixed product assets
-stay with and are documented by their shipping crate rather than treated as research records. The
+(`maxmcorp/mxm-collection-research`, split from this one on 2026-09-04; *since the split*, not
+beside any product repository). It is private because it holds third-party material. Research
+source material stays in that repository; fixed product assets stay with and are documented by
+their shipping crate rather than treated as research records. The
 checklist below protects that boundary. Nothing here depends on the research checkout at build or test time. `docs/filters/`, `docs/oscillators/`
 and `docs/modulation/` stay here because they are our own theory, measured by `crates/dsp-lab`
 (in [mxm-tools](https://github.com/mxm-audio/mxm-tools) since the split) against our own code; the machine pages, the effect pages and the family deep-dives they cite went
@@ -268,6 +267,6 @@ above, and *Don't open existing implementations* still binds.
 
 *Since the split (2026-10-06):* each repository runs this list for itself before it is made public
 and before each release. Item 2's paths are the monorepo's; a hit still means an old clone was
-merged back in. Item 4 needs the research checkout, which is in the private archive rather than a
-sibling, so point the path at it; `automation/tests` exists only in the archive. Item 6's
+merged back in. Item 4 needs the research checkout, which is not a sibling, so point the path at
+it; `automation/tests` was the monorepo's too. Item 6's
 `mxm-player` check runs in [mxm-player](https://github.com/mxm-audio/mxm-player).

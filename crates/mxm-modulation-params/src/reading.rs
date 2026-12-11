@@ -5,9 +5,9 @@
 //!
 //! A reading is **what the pair delivers at this amount, in the target's own unit** — semitones,
 //! octaves, a percentage — and per octave of keyboard for a Key route
-//! (`plan-modulation-routing.md` decision 1.11, in the private archive; `docs/code-review-notes.md`
-//! §7, *what a route's amount reads*). The plugin supplies the reach, because only it knows its
-//! scale table and its sources' peaks; this module supplies everything else.
+//! (`docs/code-review-notes.md` §7, *what a route's amount reads*). The plugin supplies the reach,
+//! because only it knows its scale table and its sources' peaks; this module supplies everything
+//! else.
 
 use std::sync::Arc;
 

@@ -1,5 +1,4 @@
-//! Shared headless checks for plugin cards that are `mxm_ui::tree`s — plans/plan-layout-tree.md
-//! §4.3 (in the private archive).
+//! Shared headless checks for plugin cards that are `mxm_ui::tree`s.
 //! It proves logical geometry and writes pictures for the owner's review. It does not prove native-window, DPI or DAW behaviour.
 //!
 //! A plugin runs `tree_checks::card` for every card in every state of its structural-state matrix,

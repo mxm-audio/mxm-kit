@@ -78,9 +78,8 @@ pub fn verify(
                             card.title
                         );
                         // The expected items are measured at 1×; at another scale text rounds
-                        // to physical pixels, and a card exactly its floor — the ceiling since
-                        // `plans/plan-editor-standard.md` A1, in the private archive — can
-                        // measure a point wider. The editor measures its floor in the context
+                        // to physical pixels, and a card exactly its floor — also its ceiling —
+                        // can measure a point wider. The editor measures its floor in the context
                         // it draws in, so it agrees with itself; only this comparison crosses
                         // scales.
                         let rounding = if scale == 1.0 { 0.75 } else { 1.5 };

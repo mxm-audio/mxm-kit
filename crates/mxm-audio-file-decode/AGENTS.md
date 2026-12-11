@@ -6,8 +6,7 @@ Parent: [`../../AGENTS.md`](../../AGENTS.md)
 
 Reads audio files — WAV, AIFF, FLAC, ALAC, MP3, AAC in M4A and Ogg Vorbis — through symphonia, for
 every plugin and app that imports audio. Its sibling [`../mxm-audio-file`](../mxm-audio-file/AGENTS.md)
-writes them. Plan: `plans/plan-mxm-audio-file.md` in the private archive (revision 6, approved
-2026-09-15).
+writes them. Its plan was approved on 2026-09-15, at revision 6.
 
 **What it reads** (what each was measured on: [NOTES.md § What was measured per format](NOTES.md#what-was-measured-per-format)):
 

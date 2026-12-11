@@ -104,9 +104,8 @@ remote-controls extension, so renaming it is a compatibility change of its own a
 passing — it is recorded here as debt for a page-naming policy. `mxm-mono-00` fills no `lfo2.to_*`
 or `lfo2.delay` (its second LFO has no depths of its own and no delay), and it deliberately **does
 not fill `filter.hpf`** — see §5. **No instrument fills `lfo1.sync` or `lfo2.sync` yet**, although
-since 2026-09-25 every LFO rate in the collection has its own tempo sync
-(`plans/plan-tempo-sync-controls.md`, in the private archive); mapping them is a control-map change of its own, not made in
-passing.
+since 2026-09-25 every LFO rate in the collection has its own tempo sync; mapping them is a
+control-map change of its own, not made in passing.
 
 **`amp_env.trigger` was appended into the Amp page's first free slot for `mxm-mono-02`** — the
 GATE+TRIG / GATE / LFO switch that decides what fires the envelope. Stepped. The role is shared by
@@ -114,10 +113,10 @@ construction: `mxm-mono-01`'s legato / retrigger switch and `mxm-mono-00`'s two 
 trigger modes are the same control on other machines. It also settles a role that had two
 meanings: `mxm-mono-01`'s map fills `voice.note_priority` with its `retrigger` parameter, while
 `mxm-poly-06` fills it with a real key-assign mode. **`voice.note_priority` is key assign; trigger
-mode lives on `amp_env.trigger`.** mono-01's map is out of step until its own plan moves the row
-(`plans/plan-mxm-mono-02.md` §8, in the private archive); no instrument's behaviour changes until then. `mxm-mono-02` leaves
-`filter_env.polarity` unfilled: since its routing conversion the envelope's polarity is the sign of
-its (Cutoff ← Envelope) route's amount, and the follower is a source of its own. It leaves
+mode lives on `amp_env.trigger`.** mono-01's map is out of step until its own plan moves the row;
+no instrument's behaviour changes until then. `mxm-mono-02` leaves `filter_env.polarity` unfilled:
+since its routing conversion the envelope's polarity is the sign of its (Cutoff ← Envelope) route's
+amount, and the follower is a source of its own. It leaves
 `osc1.pwm_source` and `osc2.pwm_source` unfilled too, the source switch having become two routes,
 and since 2026-09-27 the two `pwm_depth` roles, when its init patch stopped routing anything to the
 pulse width.
@@ -359,7 +358,7 @@ Accent stays reachable from the panel, from host automation, and from per-step m
 chorus is the one control a player of that instrument would want on a knob, which is what this
 defect now costs. **Two instruments ship restricted maps, and `mxm-mono-00` will be the third** — losing its
 second LFO and all three effects on a controller until the fix lands. **The loader fix is overdue**,
-and `plans/plan-mxm-poly-06.md` §8 (in the private archive) proposes it as a plan of its own.
+and has been proposed as a plan of its own.
 
 **`mxm-mono-02` claims `amp_env.trigger`, the role added with it, and that is not the exception it
 looks like.** The restriction above protects players built before a role existed. `amp_env.trigger`

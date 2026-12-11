@@ -3991,7 +3991,7 @@ pub fn shared_toggle_width(ui: &Ui, labels: &[&str]) -> f32 {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Sizes without drawing (`crate::tree`, plans/plan-layout-tree.md in the private archive).
+// Sizes without drawing (`crate::tree`).
 //
 // Each function answers, from the fonts and the style alone, what the control beside it occupies
 // when drawn: the narrowest it may be, and its height. They sit here rather than in the tree so that
@@ -4625,11 +4625,10 @@ fn paint_vertical_slider(
 /// The keyboard focus ring, §11. Drawn **outside** the control's rect so it cannot be mistaken for
 /// a value change, and so it never alters the control's own geometry.
 ///
-/// **Shown to whoever is using the keyboard, not to everybody.** `plans/plan-keyboard-editing.md`
-/// §3 (in the private archive) makes this ring the parameter half of the keyboard cursor — one
-/// visual with the card outline — so it follows the same reveal rule: hidden on a pointer press,
-/// back on the next keyboard gesture. See [`crate::navigation::shown`] for what the owner reported
-/// and why position and paint had to become two facts.
+/// **Shown to whoever is using the keyboard, not to everybody.** This ring is the parameter half of
+/// the keyboard cursor — one visual with the card outline — so it follows the same reveal rule:
+/// hidden on a pointer press, back on the next keyboard gesture. See [`crate::navigation::shown`]
+/// for what the owner reported and why position and paint had to become two facts.
 ///
 /// The gate is `running`-conditional because the rule belongs to the cursor. Where none runs — the
 /// player, the cardless developer Parameters surface — `Tab` is the only way focus arrives at all,

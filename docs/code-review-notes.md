@@ -20,8 +20,8 @@ Inspect the revision actually being reviewed; do not assume later integration fr
 *Since the split (2026-10-06):* these notes were written in the monorepo. A `crates/<product>-…` or
 `plugins/<product>/…` path below is in that product's repository
 (`https://github.com/mxm-audio/<product>`), an `apps/mxm-player/…` path is in
-[mxm-player](https://github.com/mxm-audio/mxm-player), `crates/mxm-measure` and `crates/ui` are in
-this repository, and `plans/…` is in the private archive.
+[mxm-player](https://github.com/mxm-audio/mxm-player), and `crates/mxm-measure` and `crates/ui` are
+in this repository.
 
 - **Shared dependency risks:** sample-offset automation, input/output queue saturation, malformed
   state loading. Audit every plugin using the affected nice-plug wrapper, including effects where
@@ -566,8 +566,7 @@ Use the current [design system](MXM_DESIGN_SYSTEM.md) §§3.3–4.3, 6–7 and 1
   that paging should remove. `crates/ui/tests/paging.rs` and `crates/ui/tests/view_bar.rs` cover the shared
   foundation; `tests/paged_editor.rs` adds integrated ownership/cache tests and the plugin suites
   test their real panels. Neither establishes the physical fit gate. The rollout's baseline and
-  repair evidence is in `plans/plan-dynamic-view-paging.md` §9 (in the private archive), not
-  inferred from these lessons.
+  repair evidence is not to be inferred from these lessons.
 - **A scroll flag is not reachability.** Drive wheel/scrollbar input until an over-wide card's
   far-edge control enters the clip rectangle. Manually positioned `new_child` Uis do not allocate
   their extent in the parent; allocating only viewport width leaves `ScrollArea::both` with no

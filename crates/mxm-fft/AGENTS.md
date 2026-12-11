@@ -5,8 +5,7 @@ Parent: [`../../AGENTS.md`](../../AGENTS.md)
 # Purpose
 
 `mxm-fft` is **the collection's one FFT**: `rustfft` (complex) and `realfft` (real-input) behind
-the collection's conventions, so the conventions exist once. Made by
-the archive's `plans/plan-mxm-fft.md` (step X0) on the owner's ruling (2026-10-12:
+the collection's conventions, so the conventions exist once. Made on the owner's ruling (2026-10-12:
 *"make a shared fft crate. Havine 3 or for implementations is non DRY"*), against five in-house
 radix-2 copies. **An FFT written anywhere else in the collection is a defect**: the remaining
 copies move here one consumer at a time: `mxm-fx-eq-n`'s analyser the first, room-ir's with the
@@ -60,9 +59,8 @@ transforms or their flushing: those are the consumer's. No minimum-phase helper 
 
 `rustfft`'s planner picks its algorithm by the CPU's SIMD features, so results can differ at
 roundoff between machines. That is fine for every display and measurement consumer. A consumer
-with **bit-exact digests** needs the scalar planner, and each digest names its portability domain
-(the archive's `plans/plan-mxm-fft.md` §3). That planner arrives with X5, its first user, not
-before.
+with **bit-exact digests** needs the scalar planner, and each digest names its portability domain.
+That planner arrives with X5, its first user, not before.
 
 ## Dependencies and build
 

@@ -15,8 +15,8 @@ a folder. An instrument is now a repository of its own under
 ([mxm-mono-01](https://github.com/mxm-audio/mxm-mono-01) is the usual model): `plugins/<plugin>/`
 with its `host-tests/`, `crates/<plugin>-dsp/`, `xtask/`, `bundler.toml`, and the kit's crates as
 git dependencies at a tag. A path below is inside that new repository unless it says otherwise;
-`apps/mxm-player/…` is in [mxm-player](https://github.com/mxm-audio/mxm-player), `crates/mxm-…`
-shared crates and these docs are in this kit, and `plans/…` is in the private archive.
+`apps/mxm-player/…` is in [mxm-player](https://github.com/mxm-audio/mxm-player), and `crates/mxm-…`
+shared crates and these docs are in this kit.
 
 Read the new repository's root `AGENTS.md` and its `plugins/AGENTS.md` (in the monorepo, the root
 `AGENTS.md` and `plugins/AGENTS.md`), with the [plugin conventions](plugin-conventions.md) and

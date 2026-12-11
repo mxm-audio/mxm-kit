@@ -23,8 +23,8 @@ or a host of its own. `mxm-preset`'s tests take it too: they kept a copy while t
 on the preset system through `mxm-modulation-params`, which `plans/plan-mxm-params.md` P1 ended.
 
 They were `plugins/*_test_support.rs` files that each plugin `include!`d, until the collection's split
-into one repository per product (`plans/plan-repo-split.md` in the private archive, Phase 1): a file outside a plugin's own
-folder cannot travel with it, and a crate can.
+into one repository per product: a file outside a plugin's own folder cannot travel with it, and a
+crate can.
 
 # Ownership
 
@@ -64,8 +64,8 @@ only.
 # Work Guidance
 
 - A change here reaches every plugin's tests: run them all, in each plugin's own repository; no
-  bundle is needed, because a dev-dependency cannot change one. (Until the split the merge gate,
-  `scripts/merge_gate.py` in the private archive, ran them that way; there is no gate now.)
+  bundle is needed, because a dev-dependency cannot change one. (Until the split the merge gate ran
+  them that way; there is no gate now.)
 
 # Verification
 

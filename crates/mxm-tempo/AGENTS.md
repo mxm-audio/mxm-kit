@@ -4,11 +4,10 @@ Parent: [`../../AGENTS.md`](../../AGENTS.md)
 
 # Purpose
 
-The collection's tempo sync, once (`plans/plan-tempo-sync-controls.md` in the private archive,
-Revision 2). A tempo-syncable
-time or rate is one continuous control with one adjacent quarter-note button; with it on, the
-control's own position picks a musical division and the control reads it. Zero dependencies and MSRV
-**1.87**, so the audio half of any plugin can take it without inheriting the GUI floor.
+The collection's tempo sync, once. A tempo-syncable time or rate is one continuous control with
+one adjacent quarter-note button; with it on, the control's own position picks a musical division
+and the control reads it. Zero dependencies and MSRV **1.87**, so the audio half of any plugin can
+take it without inheriting the GUI floor.
 
 Shared on evidence: mxm-mono-00, mxm-drum-machine, mxm-bucket-delay and mxm-fx-delay each carried a
 copy — three division tables that are slices of one, the same rounding, the same reach arithmetic and

@@ -6,8 +6,7 @@ Parent: [`../../AGENTS.md`](../../AGENTS.md)
 
 Writes audio files — WAV, AIFF and FLAC — for every plugin, app, offline tool and listening harness
 in the collection. Its sibling [`../mxm-audio-file-decode`](../mxm-audio-file-decode/AGENTS.md) reads
-them. Plan: `plans/plan-mxm-audio-file.md` in the private archive (revision 6, approved
-2026-09-15).
+them. Its plan was approved on 2026-09-15, at revision 6.
 
 **Established encoders, not ours.** `hound` writes WAV, `aifc` writes AIFF, `flacenc` writes FLAC.
 This crate owns only what those leave to their caller: `f32` to integer, refusing a buffer that is

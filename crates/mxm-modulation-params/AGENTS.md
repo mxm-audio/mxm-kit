@@ -4,8 +4,7 @@ Parent: [`../../AGENTS.md`](../../AGENTS.md)
 
 # Purpose
 
-The parameter and interface half of the collection's modulation routing:
-`plans/plan-modulation-routing.md` (in the private archive) §4.2 and §4.3. It owns the shape of a
+The parameter and interface half of the collection's modulation routing. It owns the shape of a
 route's two parameters, the reading of them into the arrays
 [`mxm-modulation`](../mxm-modulation/AGENTS.md) wants, and the interface for a target's routes —
 including **the gesture that removes one**.

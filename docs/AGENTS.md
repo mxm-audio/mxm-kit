@@ -10,7 +10,7 @@ in each product's repository; collection-wide process notes in [newdawn-workspac
 effect and family research the copies are built from lives in the private research repository
 (root *Research citations*; in full, [`collection-rules.md`](collection-rules.md#research-boundary)) and is cited from here as `research:<path>`.
 
-Durable, not diary. Implementation plans and their review cycles stay in MXM's private archive.
+Durable, not diary. Implementation plans and their review cycles are not kept in this repository.
 
 # Ownership
 
@@ -129,8 +129,7 @@ to compile and to have been run.
 
 # Work Guidance
 
-- Prose, not transcripts. If something is only true this week, it belongs in a plan (until the
-  split, `plans/`, now in the private archive), not here.
+- Prose, not transcripts. If something is only true this week, it belongs in a plan, not here.
 - Research for a machine, effect or family happens in the research repository, with its own skill
   (`research:.claude/skills/mxm-collection-research/SKILL.md`). A chapter here cites the result as
   `research:<path>` and takes facts, numbers and our own measurements only — never a third-party

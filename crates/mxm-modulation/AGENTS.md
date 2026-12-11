@@ -4,10 +4,9 @@ Parent: [`../../AGENTS.md`](../../AGENTS.md)
 
 # Purpose
 
-The framework-free routing half of the modulation system described by
-`plans/plan-modulation-routing.md` (in the private archive). Zero dependencies and MSRV **1.87** let
-every DSP crate use it without inheriting the GUI floor. Its publication timing and bounds make
-player-created feedback deterministic and finite.
+The framework-free routing half of the collection's modulation system. Zero dependencies and MSRV
+**1.87** let every DSP crate use it without inheriting the GUI floor. Its publication timing and
+bounds make player-created feedback deterministic and finite.
 
 # Ownership
 
@@ -23,9 +22,9 @@ Owns five things and **no instrument's voice**:
   **`product_with_tops`** (a scaled-frame multiplier, each factor neutral at its source's top).
 - **The boundedness contract** (below), which is the part a unit delay does not give you.
 - **The performance standard** — `standard`: what a performance source publishes, the reach an
-  added route takes, the amplitude law, and which pairs are offered at all
-  (`plans/plan-modulation-standard.md` in the private archive; *Every modulation means the same*,
-  below). Its proof, `conformance`, is behind a feature only `[dev-dependencies]` enable.
+  added route takes, the amplitude law, and which pairs are offered at all (*Every modulation
+  means the same*, below). Its proof, `conformance`, is behind a feature only `[dev-dependencies]`
+  enable.
 
 [`SourceFrame::clear`] is the one piece of API an instrument's *topology transition* owes rather than
 its per-sample loop. A consumer that publishes every source unconditionally never calls it; one that

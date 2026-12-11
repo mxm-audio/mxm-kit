@@ -6,7 +6,7 @@
 //! - **x86_64**: the MXCSR flush-to-zero (bit 15) and denormals-are-zero (bit 6) bits;
 //! - **aarch64**: the FPCR flush-to-zero bit (bit 24);
 //! - **any other target**: nothing. A caller's own flush of its stored state is then the only
-//!   layer, which it keeps everywhere anyway (the archive's `plans/plan-mxm-fft.md` §3).
+//!   layer, which it keeps everywhere anyway.
 //!
 //! The state before is restored when the guard drops, so the caller's floating-point environment is
 //! never changed. nice-plug's own guard is compiled out in this workspace (its

@@ -140,9 +140,10 @@ extracted on.
   owner-approved 2026-10-13, made the 19 and 11 copies one.
 - `crates/mxm-modulation` is shared on evidence from three instrument source frames, and **every
   instrument uses it** (the owner, 2026-09-15: *it is why it was made*) — all eleven instruments do,
-  `plans/plan-modulation-routing.md` (in the private archive) M5 delivered; `mxm-model-drums` for the standard's source and
-  amplitude laws, its four route slots a drum a recorded deviation from the full grid. It owns *when a value is readable*, *which routes
-  are live* and, since the modulation standard (`plans/plan-modulation-standard.md`), **what a
+  their conversions delivered; `mxm-model-drums` for the standard's source and amplitude laws, its
+  four route slots a drum a recorded deviation from the full grid. It owns *when a value is
+  readable*, *which routes are live* and, since the modulation standard
+  (`plans/plan-modulation-standard.md`), **what a
   performance source means** and what an added route reaches; an instrument keeps its machine's own
   values and *how they are applied*. Its bounded publication contract is load-bearing for user-created feedback.
   Zero dependencies keep it from raising any DSP crate's MSRV.
@@ -218,8 +219,7 @@ conventions. Three said a shared FFT waited for another consumer, and `mxm-fx-eq
 it. The owner ruled on 2026-10-12, and `rustfft`/`realfft` do the arithmetic so the algorithm is
 not the collection's to maintain. Planning was checked before the dependency was committed:
 neither crate reserves fallibly, so planning cannot fail cleanly and the convolution plans its
-fixed audio-path sizes at activation. The plan and its migration order are the archive's
-`plans/plan-mxm-fft.md`. The owner's words: *"make a shared fft crate. Havine 3 or for
+fixed audio-path sizes at activation. The owner's words: *"make a shared fft crate. Havine 3 or for
 implementations is non DRY"*. It owns the conventions: an unnormalised forward, a 1/N inverse,
 planning ahead, execution with caller scratch that allocates nothing, and a scoped hardware flush of
 subnormals.

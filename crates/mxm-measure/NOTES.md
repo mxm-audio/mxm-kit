@@ -3,7 +3,7 @@
 The detail behind this folder's AGENTS.md: history, measurements, rationale and worked examples.
 AGENTS.md is the contract; this file is the reference it links to.
 
-*Since the split (2026-10-06):* `dsp-lab`, `mxm-listening` and `apps/mxm-listener-hud` are in [mxm-tools](https://github.com/mxm-audio/mxm-tools), a `<product>/…` or `<product>-dsp/…` path in the table below is in that product's own repository, and `plans/…` is in the private archive.
+*Since the split (2026-10-06):* `dsp-lab`, `mxm-listening` and `apps/mxm-listener-hud` are in [mxm-tools](https://github.com/mxm-audio/mxm-tools), and a `<product>/…` or `<product>-dsp/…` path in the table below is in that product's own repository.
 
 ## Why the crate exists
 

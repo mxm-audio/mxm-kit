@@ -14,8 +14,8 @@ in the checkout's on Linux, its builds replaced Windows' there, 2026-11-18). A r
 only the commands that repository alone needs.
 
 It was the root `xtask`'s `main.rs` and `control_maps.rs` until the collection's split into one
-repository per product (`plans/plan-repo-split.md` in the private archive, Phase 1): every product repository bundles, and
-one copy of the tooling is what keeps them bundling the same way.
+repository per product: every product repository bundles, and one copy of the tooling is what
+keeps them bundling the same way.
 
 # Ownership
 

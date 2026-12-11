@@ -17,7 +17,6 @@
 //! feature across every package in one build, and `nice_plug_xtask` bundles several packages in one
 //! `cargo build`, so a feature would carry the decoder into whatever shared that build. A crate
 //! outside a package's dependency graph cannot be linked into it under any grouping.
-//! `plans/plan-mxm-audio-file.md` §3.1, in the private archive.
 //!
 //! **What it returns.** Interleaved `f32` at the file's own rate, for the channels the caller keeps,
 //! plus what the file said about itself: rate, channel count, bit depth, codec, container, the frame
