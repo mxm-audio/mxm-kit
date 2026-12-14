@@ -223,6 +223,9 @@ Does **not** own labels, parameter bindings, or data. Plugins and the player sup
   its width uncut.
 - **`selector_menu` stays inside the window**: capped `ScrollArea`, scroll target set only inside
   it, search above `control::SEARCH_ABOVE` options, popup id kept.
+- **A selector with no options draws its name, offers nothing and returns `false`**: its list may
+  come from a value the audio thread changes while the frame is drawn, and a panic in a paint call
+  takes the host down with it.
 - `ParamView::labelled` may drop a repeated prefix (§7.1), never rename by selected source.
 
 ## The knob grid — [NOTES.md § The knob grid](NOTES.md#the-knob-grid)

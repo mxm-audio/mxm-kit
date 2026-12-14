@@ -2290,8 +2290,9 @@ fn selector_caret(
     wrap: egui::TextWrapMode,
     search: Option<egui::Id>,
 ) -> bool {
-    assert!(!options.is_empty());
-    let current = options[(*selected).min(options.len() - 1)];
+    let Some(&current) = options.get((*selected).min(options.len().saturating_sub(1))) else {
+        return false;
+    };
     let mut chosen = None;
     ui.scope(|ui| {
         // Room for a caret either side of the word, and nothing else: the control is as wide as
@@ -2488,12 +2489,12 @@ fn selector_impl(
     description: &str,
     caption: bool,
 ) -> bool {
-    debug_assert!(
-        !options.is_empty(),
-        "a selector needs options; {label} was given none"
-    );
-
-    let current = options[(*selected).min(options.len() - 1)];
+    // **A list with nothing in it draws its name and no value**: an editor may read its options from
+    // a value the audio thread writes, and a panic while painting takes the host down with it.
+    let current = options
+        .get((*selected).min(options.len().saturating_sub(1)))
+        .copied()
+        .unwrap_or_default();
     let beside_knob = beside.is_some();
     let name_style = if caption {
         crate::typography::caption_style(ui.style())
@@ -5443,6 +5444,52 @@ mod tests {
             vec![(options[1].to_owned(), true)],
             "not cut in a narrower room"
         );
+    }
+
+    /// A list emptied under the editor, its options read from a value the audio thread writes: the
+    /// selector draws its name, offers nothing and changes nothing, and never panics.
+    #[test]
+    fn a_selector_with_no_options_draws_its_name_and_changes_nothing() {
+        use egui::accesskit::Role;
+        use kittest::Queryable;
+        let mut harness = egui_kittest::Harness::builder()
+            .with_size(Vec2::new(360.0, 200.0))
+            .build_ui_state(
+                |ui, changed: &mut bool| {
+                    let tokens = &crate::theme::LIGHT;
+                    let mut selected = 2;
+                    *changed |= selector(
+                        ui,
+                        tokens,
+                        "Pickup",
+                        &[],
+                        &mut selected,
+                        None,
+                        Some(0),
+                        "A description.",
+                    );
+                    *changed |= selector_inline(
+                        ui,
+                        tokens,
+                        "Scale",
+                        &[],
+                        &mut selected,
+                        None,
+                        Some(0),
+                        "",
+                        "A description.",
+                    );
+                    assert_eq!(selected, 2, "the caller's choice was moved");
+                },
+                false,
+            );
+        harness.run();
+        assert!(harness.query_by_label("Pickup").is_some(), "its name went");
+        assert!(
+            harness.query_by_role(Role::ComboBox).is_none(),
+            "a list with nothing in it was offered"
+        );
+        assert!(!harness.state(), "a choice was made from nothing");
     }
 
     #[test]
