@@ -997,10 +997,11 @@ Non-negotiable, and the source of most "fine in tests, crackles in the DAW" bugs
 - No locks, no `Mutex`, no blocking channels.
 - No file or network I/O. Deferred work goes through `BackgroundTask` / `AsyncExecutor`.
 - **One wait, in an offline render only** (the owner, 2026-11-29, for disk streaming): in
-  `ProcessMode::Offline` a plugin may wait for data its own reader threads are fetching, bounded by
+  `ProcessMode::Offline` a plugin may wait for data its own threads read or work out, bounded by
   a timeout; a timeout marks the render incomplete and says so (`ProcessStatus::Error`), never
   silently. In `Realtime` and `Buffered` it never waits: late data is an underrun, counted.
-  mxm-multisampler's stream crate is the one user.
+  mxm-multisampler, mxm-fx-pitch and mxm-physical-strings do. An export outruns such threads,
+  silence included, so a plugin whose notes need them and that does not wait plays them wrong.
 - GUI durable-state restore is a control-thread transaction in the patched wrapper, never callback-
   deferred: it holds the plugin lock through field restore and reactivation, and restores the complete
   prior snapshot if a persistent field or activation rejects.
