@@ -251,6 +251,8 @@ Does **not** own labels, parameter bindings, or data. Plugins and the player sup
   source-panel controls visible (§3.3), 75–200 % zoom, no scroll-wheel editing by default, tooltips
   and text entry on every parameter control, a quarter-4K window (§4.2), no shared `MINIMUM` token.
 - `shell::vertical_level_meter` never relies on red/green alone; nothing feeds back into DSP.
+  `shell::vertical_level_meter_width` is the same meter at a width of the caller's, for a host's
+  mixer strips side by side (newDAWn's, 2026-12-15).
 - `shell::peak_meter` is the app bar's meter from a plugin's `mxm_telemetry::PeakMeter` (take, latch,
   draw, clear on a click), and `shell::developer_theme` its theme request; a product that reads the
   peak for a display of its own keeps its own sequence around `level_meter`.

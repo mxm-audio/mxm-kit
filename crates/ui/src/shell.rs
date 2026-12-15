@@ -1540,8 +1540,8 @@ const VERTICAL_METER_YELLOW: Color32 = Color32::from_rgb(0xFF, 0xF2, 0x3D);
 const VERTICAL_METER_RED: Color32 = Color32::from_rgb(0xFF, 0x35, 0x55);
 
 /// A dB-scaled vertical peak meter with fixed green, yellow and red zones plus a separate latched
-/// clip cell. The caller supplies the accessible channel name and owns the clip latch; clicking a
-/// clipped meter returns `true` to acknowledge only that channel.
+/// clip cell, [`VERTICAL_METER_WIDTH`] wide. The caller supplies the accessible channel name and
+/// owns the clip latch; clicking a clipped meter returns `true` to acknowledge only that channel.
 pub fn vertical_level_meter(
     ui: &mut Ui,
     tokens: &Tokens,
@@ -1550,9 +1550,30 @@ pub fn vertical_level_meter(
     clipped: bool,
     height: f32,
 ) -> bool {
+    vertical_level_meter_width(
+        ui,
+        tokens,
+        label,
+        peak,
+        clipped,
+        height,
+        VERTICAL_METER_WIDTH,
+    )
+}
+
+/// [`vertical_level_meter`] at a width of the caller's: a host's mixer strips, where many stand side
+/// by side.
+pub fn vertical_level_meter_width(
+    ui: &mut Ui,
+    tokens: &Tokens,
+    label: &str,
+    peak: f32,
+    clipped: bool,
+    height: f32,
+    width: f32,
+) -> bool {
     let height = height.max(MIN_TARGET * 2.0);
-    let (rect, response) =
-        ui.allocate_exact_size(Vec2::new(VERTICAL_METER_WIDTH, height), Sense::click());
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(width, height), Sense::click());
     let painter = ui.painter();
     let clip_height = 12.0;
     let clip_gap = SPACE_2;
@@ -1693,6 +1714,40 @@ mod tests {
         assert_eq!(vertical_meter_level(1.0), 1.0);
         assert_eq!(vertical_meter_level(2.0), 1.0);
         assert_eq!(vertical_meter_level(f32::NAN), 0.0);
+    }
+
+    /// The width is the caller's, the height at least the meter's shortest.
+    #[test]
+    fn a_vertical_meter_takes_the_width_it_is_given() {
+        let drawn = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let into = drawn.clone();
+        let mut harness = egui_kittest::Harness::new_ui(move |ui| {
+            let mut sizes = Vec::new();
+            sizes.push(
+                ui.scope(|ui| super::vertical_level_meter(ui, &LIGHT, "Left", 0.5, false, 120.0))
+                    .response
+                    .rect
+                    .size(),
+            );
+            for (width, height) in [(8.0, 120.0), (10.0, 4.0)] {
+                sizes.push(
+                    ui.scope(|ui| {
+                        super::vertical_level_meter_width(
+                            ui, &LIGHT, "Left", 0.5, false, height, width,
+                        )
+                    })
+                    .response
+                    .rect
+                    .size(),
+                );
+            }
+            *into.borrow_mut() = sizes;
+        });
+        harness.run();
+        let sizes = drawn.borrow().clone();
+        assert_eq!(sizes[0], egui::vec2(super::VERTICAL_METER_WIDTH, 120.0));
+        assert_eq!(sizes[1], egui::vec2(8.0, 120.0));
+        assert_eq!(sizes[2], egui::vec2(10.0, MIN_TARGET * 2.0));
     }
 
     #[test]

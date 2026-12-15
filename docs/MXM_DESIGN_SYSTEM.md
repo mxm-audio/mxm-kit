@@ -316,6 +316,8 @@ space taken from the parameters a page can hold. 24 × 24 is WCAG 2.2 AA's Targe
 (Minimum), SC 2.5.8. Anything a performer reaches for while playing still wants the
 preferred 40, and nothing here licenses shrinking a *transport* or a *macro* to the floor:
 the floor is for the dense parameter surfaces, not for the controls a player uses blind.
+newDAWn's own views are the one exception, at 20 (the owner, 2026-12-15), for the room it leaves
+the song; every plugin editor keeps the floor.
 
 **Quarter-4K usability is a minimum quality requirement for every plugin editor** (owner,
 2026-09-05), not permission to demand more screen space. At 100% editor zoom, each editing page
