@@ -231,10 +231,10 @@ system §4.2, so the split is the only move that was available.
 
 ### Density has cited floors
 
-The pointer floor is 24 × 24 points, the WCAG 2.2 AA Target Size (Minimum), SC 2.5.8; the
-collection draws its controls at `MIN_TARGET`, above that floor. Design-system §4.2 keeps 40 × 40
-as the preferred target for controls reached while performing. Density comes from
-compact geometry without shrinking the type scale.
+The collection draws its controls at `MIN_TARGET`, 20 points, newDAWn's height (the owner,
+2026-12-15). WCAG 2.2 AA's Target Size (Minimum), SC 2.5.8, takes a target smaller than 24 × 24
+where the next one's centre is 24 away: `SPACE_2` between two controls is that distance, which is
+why `toggle_stack` and the rows of a wave picker keep it.
 
 **One knob diameter, three semantic tiers, one column.** `Size::diameter` returns
 `KNOB_DIAMETER`; the tier decides whether the value is always visible. **Every knob in every editor
@@ -242,7 +242,11 @@ stands in `control::knob_column`** — its diameter and `SPACE_5`, at least `KNO
 mxm-mono-08's (the owner's standardisation, 2026-09-24) — and **a row of knobs is
 `tree::knob_row`**: equal columns capped at the sum of theirs and the gaps between them, so a card
 with room draws each exactly at its column, shrinking only as far as the widest knob allows; a
-knob in it declares no column of its own. **A knob that shows its value holds its widest reading
+knob in it declares no column of its own. **Rows one under another in a stack share theirs**
+(`shared_columns`): every column as wide as the widest of them all needs, offered what the longest
+row is, so five knobs over three stand on one grid. A dimmed or padded row counts; a row with
+anything but knobs in it, a tempo switch among them, does not. Rows whose columns differ by more than
+`ALIKE` keep their own: one long reading would set every column in the card (the sampler's Root). **A knob that shows its value holds its widest reading
 whole** (`knob_size`, and `knob` when its view names `widest`): the value is one line and
 truncates, so a column holding only its longest word printed `0.060 s/o…` at a card's floor.
 Editors had set the column five ways, and one stretched its rows across the card. A name or
@@ -278,7 +282,8 @@ called. For the same reason the name itself is a **fixed-width** control: it is 
 the bar and the one whose content changes most.
 
 **Every control in the bar is one height.** `action_size` fixes height while allowing label-driven
-width; `the_preset_controls_do_not_make_the_app_bar_taller` guards the 44-point bar.
+width; `the_preset_controls_do_not_make_the_app_bar_taller` guards the bar's
+height, `APP_BAR_HEIGHT`.
 
 `preset_browser` knows nothing about presets. A row is a name, a word for where it came from, and
 `Some(reason)` when it cannot be chosen — a browser that knew about parameters or files would be a
@@ -357,7 +362,7 @@ name and value sit beside it now rather than over it.
 
 A row that mixes heights has the same fix wherever it appears: set `ui.spacing_mut().interact_size.y`
 once for the row, as `browser.rs` does, and let everything in it settle to the same target. Settle
-it **upward** — 28 is what the collection draws, §4.2's floor is 24, and shrinking a control to
+it **upward**: `MIN_TARGET` is the pointer floor, and shrinking a control to
 match a smaller neighbour spends a pointer target to fix an alignment.
 
 ## The preset browser
@@ -520,9 +525,9 @@ and drawn (`show`)**, so the two cannot disagree. Every plugin card is one
   a card body's is `SPACE_3` — `shell::body_ui` gives one. **Measure in a context whose fonts have
   settled**: the weighted cuts bind on the third pass.
 - **Widget ids survive reflow**: a leaf's `Ui` is salted with its key, never its position.
-- **Known, and not the tree's**: a knob whose name wraps paints it 0.56 points above its name box —
-  two wrapped Body rows are 32.0 tall and the box is two row heights, 31.44. The size reports the
-  box; `mxm_plugin_test::tree_checks` tolerates three quarters of a point. Fixing it moves every
+- **Known, and not the tree's**: a knob whose name wraps paints it a fraction of a point above its
+  name box — two wrapped Body rows are laid out a little taller than the box's two row heights. The
+  size reports the box; `mxm_plugin_test::tree_checks` tolerates three quarters of a point. Fixing it moves every
   knob in the collection, so it is its own change. **Paint may also reach past a leaf's room into a
   gap**, as it always has — a slider's handle at its ends (up to 4 points), a visual's stroke or
   marker; the checks forbid paint over another leaf's room or outside the card, not into a gap.
@@ -1092,21 +1097,15 @@ labels omit a prefix. Defaults use `label == name`, so other consumers need no m
 
 ### A control beside a knob sits on the knob's grid
 
-A knob's column is a fixed grid (next section but one): a name box `NAME_LINES` tall with the name on
+A knob's column is a fixed grid (next section but one): a name box `name_box_height` tall with the name on
 its **bottom** line, `SPACE_2`, the circle. A segmented control is *label, spacing, cells*. Laid out
-plainly beside a knob in a top-aligned row, it starts where the knob's box starts — and measured on a
-1:1 render, at `Standard`, with the Body line at 14.9 px:
-
-| | knob | switch beside it | off by |
-|---|---|---|---|
-| label top | 22.9 | 8.0 | 14.9 — one Body line |
-| content centre, words | 65.9 | 43.0 | 22.9 |
-| content centre, wave picker | 65.9 | 51.0 | 14.9 |
+plainly beside a knob in a top-aligned row, it starts where the knob's box starts: its label a line
+above the name where the box is two lines tall, and its content well above the circle.
 
 **A control beside a knob is therefore laid out on that knob’s grid**: `beside_a_knob` drops a separate
-label onto the knob's name line—`(NAME_LINES - 1)` Body lines of space above it—and drops separate
+label onto the knob's name line—the box's lines but one of space above it—and drops separate
 cells onto the circle's centre—half of (knob diameter minus content height) below it. Both spacers
-come from the knob's own geometry, so the next size tier or a change to `NAME_LINES` moves them with
+come from the knob's own geometry, so a row of longer names moves them with
 it. A one-row selector is the deliberate exception to the second spacer: its name and selected value
 are one sentence, so `selector_beside` aligns that whole row to the **bottom line of the knob's name
 box**. This keeps the route baseline fixed beside both one- and two-line amount labels; lowering it
@@ -1148,7 +1147,7 @@ Three boxes, and only the middle one was ever fixed:
 
 | | |
 |---|---|
-| name | `NAME_LINES` lines tall, centred, whatever the name is |
+| name | as many lines as the longest name in its row needs, at most `NAME_LINES`, centred (`with_name_lines`, counted by the outermost row) |
 | knob | the tier's diameter |
 | value | **one** line tall, centred, whatever the value says |
 

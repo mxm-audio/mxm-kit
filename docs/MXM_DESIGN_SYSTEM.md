@@ -272,8 +272,8 @@ in §4.2 is explicitly physical pixels; do not confuse the two.
 | `space-1` | 2 | Optical adjustment only |
 | `space-2` | 4 | Tight internal spacing |
 | `space-3` | 8 | Related controls |
-| `space-4` | 12 | Component padding |
-| `space-5` | 16 | Card padding / small gutters |
+| `space-4` | 12 | Card padding, the gutters between cards and around them, component padding |
+| `space-5` | 16 | Small gutters inside a component |
 | `space-6` | 24 | Section separation |
 | `space-7` | 32 | Major section separation |
 | `space-8` | 48 | Sparse display spacing |
@@ -301,23 +301,18 @@ nested group.
   actually draws.
 - Collection-wide fit baseline: **1920 × 1080 physical pixels**, one quadrant of a 3840 × 2160 screen.
 - Minimum resize width: one usable card, as specified in §4.3; not a mandatory 1920-pixel window.
-- Default app bar: **48** high; view bar: **40** high.
-- Standard workspace gutter: **16**; compact gutter: **12**.
+- App bar: **36** high, a control and `space-3` above and below it (`shell::APP_BAR_HEIGHT`).
+- Workspace gutter and card padding: **12** (`space::GUTTER`, `space::CARD_PADDING`).
 - Standard card radius: **8**; nested control radius: **4**.
-- Minimum pointer target: **24 × 24**; preferred target: **40 × 40**.
-- Rectangular controls are drawn at **28** and knobs at **40**. The floor is a floor, not a
-  target: the collection drew at the floor exactly for one sitting, and once the interface
-  moved to Inter the type filled the boxes. The controls gave, not the type.
+- Rectangular controls are drawn **20** high (`space::MIN_TARGET`), the pointer floor, and knobs
+  **32** across.
 
-**The pointer minimum is 24, and it is a citation rather than a preference** (owner,
-2026-09-07). It was 32, a number this system chose for itself, and at 32 every button,
-segment, selector and slider track stood a third taller than its content needed, which is
-space taken from the parameters a page can hold. 24 × 24 is WCAG 2.2 AA's Target Size
-(Minimum), SC 2.5.8. Anything a performer reaches for while playing still wants the
-preferred 40, and nothing here licenses shrinking a *transport* or a *macro* to the floor:
-the floor is for the dense parameter surfaces, not for the controls a player uses blind.
-newDAWn's own views are the one exception, at 20 (the owner, 2026-12-15), for the room it leaves
-the song; every plugin editor keeps the floor.
+**The controls are small so that a page holds more of the instrument**, and the plugins are drawn at
+newDAWn's sizes (the owner, 2026-12-15: *"The more screen space there is for using the daw the
+better"*, then *"Make the same interface changes for the plugins"*). Nothing is drawn below 20.
+WCAG 2.2 AA's Target Size (Minimum), SC 2.5.8, asks for 24 × 24, or for 24 from the centre of one
+target to the next where they are smaller: **a card's controls one under another are therefore 24
+from centre to centre**, a 20-point control and `space-2`, and never closer.
 
 **Quarter-4K usability is a minimum quality requirement for every plugin editor** (owner,
 2026-09-05), not permission to demand more screen space. At 100% editor zoom, each editing page
@@ -494,18 +489,15 @@ compromise.
 | Style | Size / line | Weight | Use |
 |---|---:|---:|---|
 | `display` | 24 / 30 | 600 | Product or major Play-view value; rare |
-| `title` | 16 / 22 | 600 | Dialog and major section titles |
-| `heading` | 14 / 19 | 600 | Module titles |
-| `body` | 13 / 18 | 500 | Standard labels and text |
+| `title` | 14 / 19 | 600 | Dialog and major section titles |
+| `heading` | 13 / 18 | 600 | Module titles |
+| `body` | 12 / 16 | 500 | Standard labels and text |
 | `label` | 12 / 15 | 600 | Parameter labels |
 | `caption` | 11 / 14 | 550 | Units and secondary metadata |
-| `value` | 12 / 15 | 550, tabular | Parameter values |
+| `value` | 11 / 14 | 550, tabular | Parameter values |
 
-The scale went up one step on 2026-09-07, at the same sitting as the controls came down.
-Those are the same decision, not two: shrinking a control and shrinking the word beside
-it buys density twice and pays for it in legibility twice. A smaller control with a
-clearer label is denser **and** easier to read, which is what the reference interfaces
-the owner compared against actually do.
+The scale is newDAWn's, and nothing is set below 11. A reading is a step under its name because the
+monospace face is drawn larger on its em than Inter: a step down, the two read as one size.
 
 Rules:
 
@@ -555,8 +547,8 @@ Parameter hierarchy:
   value, or the note when synced — while it is adjusted (the owner, 2026-09-27), so it is Standard
   at least.
 
-**Every knob in the collection is one diameter** (owner, 2026-09-07). The tiers named
-three — 64, 48 and 32, later 52, 36 and 24 — and none of them was carrying the hierarchy:
+**Every knob in the collection is one diameter**, 32 (owner, 2026-09-07; `control::KNOB_DIAMETER`).
+Three sizes did not carry the hierarchy:
 a knob is a circle with an arc around it, and a small circle with a small arc reads as a
 *distant* control rather than a subordinate one, while the row it sits in has to reserve
 the tallest tier's height anyway. What ranks a parameter is where it sits, what it is
@@ -568,7 +560,14 @@ standardisation). The column is mxm-mono-08's — the diameter and a gutter, at 
 width a name needs (`mxm_ui::control::KNOB_COLUMN_MIN`, `knob_column`) — and a row is equal columns
 capped at the sum of theirs and their gaps, never stretched across a card (`mxm_ui::tree::knob_row`).
 A knob that shows its value holds its widest reading whole, and a name or reading wider than the
-column widens its own column; nothing else does.
+column widens its own column; nothing else does. **Rows of knobs one under another in a card share
+their columns**: each is as wide as the widest of them all needs, so the rows read as one grid
+however many knobs each holds, unless one needs columns half as wide again as another's
+(`mxm_ui::tree`, `shared_columns`).
+
+**A row's names are as tall as its longest**: one line where every name fits on one, two where one
+of them wraps, so every knob and fader in a row starts at the same height and a row of short names
+keeps no empty line above it.
 
 Knobs are abstract circular controls: a neutral track, a 270° value arc, and a simple radial marker.
 They have no cap texture, lighting, perspective, or fake pointer shadow. Prefer horizontal or
@@ -609,7 +608,7 @@ can follow the host's tempo has one: on, the control beside it picks a musical d
 travel and reads it (`1/8`, `1/4T`, `2 bars`), the way it moves free; off, or with no tempo, it reads
 its free value. No separate division control; a transition law (Glide, Snap, Fade) is its own switch.
 
-- Standard heights: 24 compact, 32 standard, 40 prominent.
+- One height, `space::MIN_TARGET`; a label stands in the middle of its button.
 - Text buttons use verbs (`Save preset`, `Reset modulation`).
 - Icon-only buttons are reserved for universally familiar or repeatedly used utility actions and
   require tooltips.
@@ -665,7 +664,7 @@ Up at the first cell, Left or Down at the last.
 **Where the options are waveforms, draw them — in every plugin, wherever a picture exists** (the
 owner, 2026-09-23: *"All the plugins must always use waveform images instead of names where
 possible"*). A musician recognises a square wave faster as a picture than as the word, and the cells
-then need only the §11 pointer minimum rather than the width of the longest name — which is often
+then need only §4.2's pointer floor rather than the width of the longest name — which is often
 the difference between a control sitting beside the knob it belongs to and being pushed onto its own
 row. Drawing is not a licence to drop the name: it stays as the hover text and the accessible name,
 and a segment that paints its own content must carry one.
@@ -689,17 +688,17 @@ equal — that is what makes the row one control — and the row does not stretc
 handed. Segmented controls stacked together share one cell width, the widest any of them needs
 (`control::shared_cell_width`, `segmented_stack`), so a stack is even rather than ragged.
 
-**A cell is never narrower than the word in it.** §11's 32-point pointer minimum is a floor, and a
-word is usually wider than 32 points; a cell sized to the pointer floor alone paints its label
+**A cell is never narrower than the word in it.** §4.2's pointer floor is a floor, and a
+word is usually wider; a cell sized to the pointer floor alone paints its label
 across its neighbours and outside the control, while the control's own rectangle stays obediently
 inside the space it was given. Nothing measures that, so nothing catches it — it was found by
 looking at a narrow card. A control whose options cannot fit therefore **overflows its card**, which
 is visible, measurable, and points at the card as the thing that should be wider.
 
 **Beside a knob, a segmented control sits on the knob's grid.** Its label is on the knob's name line
-and its cells are centred on the knob's circle, in a top-aligned row. A knob's name box is two lines
-tall with the name on the second, so a control laid out plainly beside it puts its label a full line
-above the knob's name and its cells well above the circle. The shared control does the arithmetic
+and its cells are centred on the knob's circle, in a top-aligned row. A knob's name stands on the
+bottom line of its name box, so a control laid out plainly beside it puts its label
+above the knob's name where the box is two lines tall, and its cells well above the circle. The shared control does the arithmetic
 from the knob's size tier; an editor only says which knob it sits beside.
 
 ### 7.4 Menus and selectors
@@ -715,11 +714,11 @@ one word, on a card whose job is the controls above it. Flat at rest, taking the
 under the pointer; a column of selectors then reads as a list of settings rather than as a stack of
 widgets.
 
-The row is §11's pointer height whatever the text measures, and **its accessible name is *name:
+The row is §4.2's control height whatever the text measures, and **its accessible name is *name:
 value***, both halves — the visible text is only the value, and a name alone leaves a screen reader
 with a word and nothing to attach it to.
 
-**Beside a knob, that whole selector row aligns to the bottom line of the knob's fixed name box.**
+**Beside a knob, that whole selector row aligns to the bottom line of the knob's name box.**
 A selector's name and value are one sentence, so unlike §7.3's label-plus-cells control it has no
 second row to lower onto the knob circle. This keeps a route selector on one baseline whether its
 neighbouring amount name occupies one line or two; vertically centring ad hoc rows makes the route

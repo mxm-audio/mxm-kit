@@ -52,22 +52,22 @@ pub const DISPLAY: Style = Style {
 };
 /// Dialog and major section titles.
 pub const TITLE: Style = Style {
-    size: 16.0,
-    line: 22.0,
-    weight: 600,
-    tabular: false,
-};
-/// Module titles.
-pub const HEADING: Style = Style {
     size: 14.0,
     line: 19.0,
     weight: 600,
     tabular: false,
 };
-/// Standard labels and text.
-pub const BODY: Style = Style {
+/// Module titles.
+pub const HEADING: Style = Style {
     size: 13.0,
     line: 18.0,
+    weight: 600,
+    tabular: false,
+};
+/// Standard labels and text.
+pub const BODY: Style = Style {
+    size: 12.0,
+    line: 16.0,
     weight: 500,
     tabular: false,
 };
@@ -87,8 +87,8 @@ pub const CAPTION: Style = Style {
 };
 /// Parameter values — tabular, so a value does not change width as it changes.
 pub const VALUE: Style = Style {
-    size: 12.0,
-    line: 15.0,
+    size: 11.0,
+    line: 14.0,
     weight: 550,
     tabular: true,
 };
@@ -335,7 +335,8 @@ mod tests {
     fn the_scale_descends_without_collisions() {
         // Two styles at the same size are two names for one thing, and the hierarchy stops being
         // legible. §6's table is strictly descending except where a pair shares a size for a
-        // deliberate reason — `label` and `value` are the same size by design, one tabular.
+        // deliberate reason — `label` is `body` in a heavier cut, and `value` is `caption`'s size in
+        // the tabular face.
         let sizes = [
             DISPLAY.size,
             TITLE.size,
@@ -346,12 +347,16 @@ mod tests {
         for pair in sizes.windows(2) {
             assert!(pair[0] > pair[1], "the scale is not descending: {pair:?}");
         }
+        assert_eq!(LABEL.size, BODY.size, "a label is body text, heavier");
+        // The monospace face is drawn larger on its em than Inter: a step down, the two read as one
+        // size beside each other.
         assert_eq!(
-            LABEL.size, VALUE.size,
-            "a label and its value share a baseline"
+            VALUE.size,
+            BODY.size - 1.0,
+            "a reading is a step under its name"
         );
-        // The pair is distinguished by tabular digits, not by size. If that ever flipped, values
-        // would start reflowing under the pointer again - the defect §6's rule exists to prevent.
+        // If a value ever took proportional figures it would reflow under the pointer again — the
+        // defect §6's rule exists to prevent.
         const {
             assert!(VALUE.tabular, "values must be tabular");
             assert!(

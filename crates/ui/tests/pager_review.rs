@@ -130,8 +130,8 @@ fn compact_navigation_next_stays_inside_a_zoomed_minimum_workspace() {
         "Next outside workspace {viewport:?}: {next:?}"
     );
     assert!(
-        next.height() >= 24.0,
-        "Compact navigation violates the 24-point pointer floor: {next:?}"
+        next.height() >= mxm_ui::space::MIN_TARGET,
+        "Compact navigation violates the pointer floor: {next:?}"
     );
 }
 
@@ -153,7 +153,7 @@ fn compact_navigation_wraps_with_stable_targets_and_pointer_keyboard_activation(
                 .collect();
             let workspace = std::cell::Cell::new(Rect::NOTHING);
             let mut harness = egui_kittest::Harness::builder()
-                .with_size(vec2(width + 16.0, 144.0))
+                .with_size(vec2(width + 16.0, 104.0))
                 .build_ui(|ui| {
                     mxm_ui::typography::apply(ui.ctx());
                     mxm_ui::theme::apply(ui.ctx());

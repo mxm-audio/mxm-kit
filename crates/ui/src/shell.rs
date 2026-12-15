@@ -13,7 +13,7 @@
 
 use egui::{Align, Color32, Layout, Rect, Response, Sense, Stroke, StrokeKind, Ui, Vec2};
 
-use crate::space::{HAIRLINE, MIN_TARGET, RADIUS, SPACE_2, SPACE_3, SPACE_5};
+use crate::space::{CARD_PADDING, GUTTER, HAIRLINE, MIN_TARGET, RADIUS, SPACE_2, SPACE_3, SPACE_5};
 use crate::theme::Tokens;
 
 /// **How far the app bar has given things up to fit its window** — design system §3.1's compact
@@ -77,6 +77,9 @@ struct BarWidths {
     menu: bool,
     /// The preset group's own width on the last frame, which is where its `…` menu ends.
     patch: f32,
+    /// How far from that end each of its pieces starts: where the group is cut when it does not fit,
+    /// so that what is left of it is whole buttons.
+    starts: [f32; 4],
     theme: f32,
     zoom: f32,
     product: f32,
@@ -221,6 +224,9 @@ pub fn take_product_action(ctx: &egui::Context) -> Option<usize> {
     ctx.data_mut(|d| d.remove_temp::<usize>(product_choice_id()))
 }
 
+/// The app bar's height, §4.2: a control and [`SPACE_3`] above and below it.
+pub const APP_BAR_HEIGHT: f32 = MIN_TARGET + 2.0 * SPACE_3;
+
 /// The persistent app bar, §3.1.
 ///
 /// §3.1 lists six slots in order. mxm-mono-01 has no presets and no undo, and its brief records both
@@ -242,12 +248,11 @@ impl<'a> AppBar<'a> {
     pub const fn new(product: &'a str) -> Self {
         Self {
             product,
-            height: 44.0,
+            height: APP_BAR_HEIGHT,
         }
     }
 
-    /// Overrides the bar height. Rarely needed; the default is on the 4 px grid and leaves room
-    /// for a 32 px pointer target with padding above and below.
+    /// Overrides the bar height, [`APP_BAR_HEIGHT`]. Rarely needed.
     #[must_use]
     pub const fn height(mut self, height: f32) -> Self {
         self.height = height;
@@ -293,7 +298,7 @@ impl<'a> AppBar<'a> {
             .frame(
                 egui::Frame::new()
                     .fill(tokens.surface_1)
-                    .inner_margin(egui::Margin::symmetric(SPACE_5 as i8, SPACE_2 as i8))
+                    .inner_margin(egui::Margin::symmetric(GUTTER as i8, SPACE_2 as i8))
                     .stroke(Stroke::new(HAIRLINE, tokens.border)),
             )
             .show(ui, |ui| {
@@ -349,9 +354,19 @@ impl<'a> AppBar<'a> {
                             // cut off rather than drawn over the right-hand group — **at its left**:
                             // it ends against that group, so its `…` menu, which holds everything the
                             // bar gave up, stays whole and reachable.
-                            let room = ui.available_rect_before_wrap();
+                            let mut room = ui.available_rect_before_wrap();
                             let start = if overflows {
-                                room.right() - widths.patch
+                                // Cut between two pieces, never through one.
+                                let whole = widths
+                                    .starts
+                                    .into_iter()
+                                    .filter(|start| *start <= room.width() + 0.5)
+                                    .fold(0.0, f32::max);
+                                let start = room.right() - widths.patch;
+                                if whole > 0.0 {
+                                    room.min.x = room.right() - whole;
+                                }
+                                start
                             } else {
                                 room.left()
                             };
@@ -484,11 +499,9 @@ pub fn preset_browser(ui: &mut Ui, tokens: &Tokens, state: &PresetState<'_>) -> 
     let spacing = ui.spacing().item_spacing.x;
 
     let arrow = Vec2::splat(MIN_TARGET);
-    if ui
-        .add_sized(arrow, egui::Button::new("‹"))
-        .on_hover_text("Previous preset")
-        .clicked()
-    {
+    let previous = ui.add_sized(arrow, egui::Button::new("‹"));
+    let mut starts = [previous.rect.left(); 4];
+    if previous.on_hover_text("Previous preset").clicked() {
         action.step = Some(-1);
     }
 
@@ -512,29 +525,25 @@ pub fn preset_browser(ui: &mut Ui, tokens: &Tokens, state: &PresetState<'_>) -> 
     // **The name is the browser's door.** It used to open a dropdown of every preset; a flat list
     // does not survive a shared bank, so the click opens the three-pane browser under the bar
     // (`crate::browser`), and the caller — who knows the banks and the files — decides what it shows.
-    if ui
-        .add_sized(
-            Vec2::new(
-                if at(BarStep::NarrowName) {
-                    PRESET_NAME_WIDTH_COMPACT
-                } else {
-                    PRESET_NAME_WIDTH
-                },
-                MIN_TARGET,
-            ),
-            egui::Button::new(label),
-        )
-        .on_hover_text("Browse presets")
-        .clicked()
-    {
+    let name = ui.add_sized(
+        Vec2::new(
+            if at(BarStep::NarrowName) {
+                PRESET_NAME_WIDTH_COMPACT
+            } else {
+                PRESET_NAME_WIDTH
+            },
+            MIN_TARGET,
+        ),
+        egui::Button::new(label),
+    );
+    starts[1] = name.rect.left();
+    if name.on_hover_text("Browse presets").clicked() {
         action.browse = true;
     }
 
-    if ui
-        .add_sized(arrow, egui::Button::new("›"))
-        .on_hover_text("Next preset")
-        .clicked()
-    {
+    let next = ui.add_sized(arrow, egui::Button::new("›"));
+    starts[2] = next.rect.left();
+    if next.on_hover_text("Next preset").clicked() {
         action.step = Some(1);
     }
 
@@ -595,7 +604,7 @@ pub fn preset_browser(ui: &mut Ui, tokens: &Tokens, state: &PresetState<'_>) -> 
             d.get_temp_mut_or_default::<BarWidths>(bar_widths_id()).menu = true;
         });
     }
-    ui.menu_button("…", |ui| {
+    let menu = ui.menu_button("…", |ui| {
         if actions_in_menu {
             if save_button(ui, "Save preset…").clicked() {
                 action.save_as = true;
@@ -684,6 +693,14 @@ pub fn preset_browser(ui: &mut Ui, tokens: &Tokens, state: &PresetState<'_>) -> 
             });
         }
     });
+    if step.is_some() {
+        let menu = menu.response.rect;
+        starts[3] = menu.left();
+        ui.ctx().data_mut(|d| {
+            d.get_temp_mut_or_default::<BarWidths>(bar_widths_id())
+                .starts = starts.map(|start| menu.right() - start);
+        });
+    }
 
     action
 }
@@ -741,8 +758,9 @@ impl<'a> ViewBar<'a> {
         Self { views }
     }
 
-    /// Geometry for derived navigation. Zero/one page consumes no height. Width includes the
-    /// bar's outer gutters; labels and painting use the same Button font and pointer floor.
+    /// Geometry for derived navigation. Zero/one page consumes no height. The first tab starts at
+    /// the `width`'s own edge, level with the cards under it: the workspace round both has the
+    /// gutter. Labels and painting use the same Button font and pointer floor.
     pub fn geometry(&self, ui: &Ui, width: f32) -> ViewBarGeometry {
         self.geometry_impl(ui, width, true)
     }
@@ -756,7 +774,7 @@ impl<'a> ViewBar<'a> {
             .iter()
             .map(|label| crate::control::segment_min_width(ui, &[*label]))
             .fold(MIN_TARGET, f32::max);
-        let available = (width - 2.0 * SPACE_5).max(0.0);
+        let available = width.max(0.0);
         let columns = (((available + SPACE_2) / (cell_width + SPACE_2)).floor() as usize)
             .max(1)
             .min(self.views.len());
@@ -799,10 +817,12 @@ impl<'a> ViewBar<'a> {
         egui::Panel::top("mxm-view-bar")
             .exact_size(geometry.height)
             .resizable(false)
+            // The cards' own top border follows at once; a line here would double it.
+            .show_separator_line(false)
             .frame(
                 egui::Frame::new()
                     .fill(tokens.canvas)
-                    .inner_margin(egui::Margin::symmetric(SPACE_5 as i8, SPACE_2 as i8)),
+                    .inner_margin(egui::Margin::symmetric(0, SPACE_2 as i8)),
             )
             .show(ui, |ui| {
                 crate::navigation::bar(ui);
@@ -827,9 +847,10 @@ impl<'a> ViewBar<'a> {
                                 )
                             });
 
-                            // Selected state through fill, border **and** an underline: §7.2 forbids
-                            // hue alone, and a view bar is exactly where a colour-blind user would
-                            // otherwise lose their place.
+                            // Selected state through fill **and** border weight, as a toggle's:
+                            // §7.2 forbids hue alone, and a view bar is exactly where a colour-blind
+                            // user would otherwise lose their place. No line under the name: a tab is
+                            // as tall as its text needs, and one there cuts the descenders.
                             let (fill, border, text) = if is_selected {
                                 (tokens.selection, tokens.accent, tokens.text_primary)
                             } else if response.hovered() || response.has_focus() {
@@ -846,7 +867,8 @@ impl<'a> ViewBar<'a> {
                                 if response.has_focus() {
                                     Stroke::new(2.0 * HAIRLINE, tokens.focus)
                                 } else {
-                                    Stroke::new(HAIRLINE, border)
+                                    let weight = if is_selected { 2.0 } else { 1.0 };
+                                    Stroke::new(weight * HAIRLINE, border)
                                 },
                                 StrokeKind::Inside,
                             );
@@ -857,17 +879,6 @@ impl<'a> ViewBar<'a> {
                                 egui::TextStyle::Button.resolve(ui.style()),
                                 text,
                             );
-                            if is_selected {
-                                let y = rect.bottom() - 2.0;
-                                painter.line_segment(
-                                    [
-                                        egui::Pos2::new(rect.left() + SPACE_3, y),
-                                        egui::Pos2::new(rect.right() - SPACE_3, y),
-                                    ],
-                                    Stroke::new(2.0, tokens.accent),
-                                );
-                            }
-
                             if response.clicked() && !is_selected {
                                 *selected = index;
                                 changed = true;
@@ -934,7 +945,7 @@ impl<'a> ModuleCard<'a> {
             .fill(tokens.surface_1)
             .stroke(Stroke::new(HAIRLINE, tokens.border))
             .corner_radius(RADIUS)
-            .inner_margin(egui::Margin::same(SPACE_5 as i8))
+            .inner_margin(egui::Margin::same(CARD_PADDING as i8))
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.label(
@@ -986,7 +997,7 @@ impl<'a> ModuleCard<'a> {
 }
 
 /// The narrowest a [`ModuleCard`] titled `title` can be drawn around a body `body` wide: the body,
-/// or the title if that is wider, plus the card's `SPACE_5` padding and hairline on each side.
+/// or the title if that is wider, plus the card's [`CARD_PADDING`] and hairline on each side.
 ///
 /// With [`crate::tree::Node::min_width`] this is a card's floor as arithmetic rather than a number
 /// typed by hand (the `new-layout` prototype).
@@ -998,7 +1009,7 @@ pub fn card_floor(ui: &Ui, title: &str, body: f32) -> f32 {
         .layout_no_wrap(title.to_owned(), heading, Color32::PLACEHOLDER)
         .size()
         .x;
-    body.max(title) + 2.0 * (SPACE_5 + HAIRLINE)
+    body.max(title) + 2.0 * (CARD_PADDING + HAIRLINE)
 }
 
 /// The height of a [`ModuleCard`] titled `title` around a body `body` tall, drawn in `ui`: the
@@ -1006,8 +1017,8 @@ pub fn card_floor(ui: &Ui, title: &str, body: f32) -> f32 {
 /// the item spacing `ui` puts after the title and after the separator.
 #[must_use]
 pub fn card_height(ui: &Ui, title: &str, body: f32) -> f32 {
-    // The title never wraps: one heading line, as tall as the laid-out text — which is not the
-    // font's row height (19.0 against 19.375 in Inter's heading size).
+    // The title never wraps: one heading line, as tall as the laid-out text — which is not
+    // quite the font's row height.
     let heading = egui::TextStyle::Heading.resolve(ui.style());
     let line = ui
         .painter()
@@ -1020,7 +1031,7 @@ pub fn card_height(ui: &Ui, title: &str, body: f32) -> f32 {
         .y;
     let header = ui.spacing().interact_size.y.max(line);
     let gap = ui.spacing().item_spacing.y;
-    2.0 * (SPACE_5 + HAIRLINE) + header + gap + SPACE_3 + HAIRLINE + gap + SPACE_3 + body
+    2.0 * (CARD_PADDING + HAIRLINE) + header + gap + SPACE_3 + HAIRLINE + gap + SPACE_3 + body
 }
 
 /// A `Ui` with a card body's style — [`ModuleCard`]'s `SPACE_3` rhythm — for measuring a body
@@ -1922,8 +1933,8 @@ mod tests {
 
     #[test]
     fn the_preset_controls_do_not_make_the_app_bar_taller() {
-        // **Reported.** §3.1's bar is a fixed 44 px on a 4 px grid, chosen to leave room for a 32 px
-        // pointer target with padding above and below. Slots 2 to 4 have to live inside that, not
+        // **Reported.** §3.1's bar is a fixed height, `APP_BAR_HEIGHT`, a control with padding above
+        // and below. Slots 2 to 4 have to live inside that, not
         // push it open — a bar that grows when an instrument has presets is a collection that stops
         // looking like one.
         let plain = bar_height(false);
@@ -2074,28 +2085,29 @@ mod tests {
 
     #[test]
     fn the_app_bar_leaves_room_for_a_pointer_target() {
-        // §11's 32x32 minimum has to fit inside the bar with its padding, or every control in
+        // §4.2's control height has to fit inside the bar with its padding, or every control in
         // slots 2 to 6 is undersized. This is the arithmetic that is obvious once written down
         // and invisible when it is not.
         let bar = AppBar::new("mxm-mono-01");
         assert!(
             bar.height >= MIN_TARGET + SPACE_2 * 2.0,
-            "an app bar of {} cannot hold a 32 px target with padding",
+            "an app bar of {} cannot hold a {MIN_TARGET} px target with padding",
             bar.height
         );
     }
 
     #[test]
     fn the_view_bar_is_tall_enough_too() {
-        // The bar has to hold a 32 px target and still have space above and below it, or the
-        // switch — the one control guaranteed to be used — is the hardest thing to hit.
-        const BAR: f32 = MIN_TARGET + SPACE_3;
-        const {
+        // The bar has to hold a tab and still have space above and below it, or the switch — the
+        // one control guaranteed to be used — is the hardest thing to hit.
+        let mut harness = egui_kittest::Harness::new_ui(|ui| {
+            let height = ViewBar::new(&["Play", "Tone"]).geometry(ui, 400.0).height;
             assert!(
-                BAR - MIN_TARGET >= SPACE_2 * 2.0,
-                "the view bar has no breathing room"
+                height >= MIN_TARGET + SPACE_2 * 2.0,
+                "the view bar, {height} tall, has no breathing room"
             );
-        }
+        });
+        harness.run();
     }
 
     /// Two columns of cards, one several rows taller than the other, the shorter one's card told
@@ -2261,6 +2273,20 @@ mod compact_bar_tests {
             // gap before the right-hand group — `SPACE_5` and the item spacing egui adds before
             // it — so ending anywhere past that edge is a menu cut short, not merely one drawn
             // over its neighbour.
+            // And cut between two of its pieces, never through one.
+            for clipped in &harness.output().shapes {
+                let egui::Shape::Text(text) = &clipped.shape else {
+                    continue;
+                };
+                let whole = text.visual_bounding_rect();
+                let shown = whole.intersect(clipped.clip_rect).width().max(0.0);
+                assert!(
+                    whole.top() > APP_BAR_HEIGHT || shown < 0.5 || whole.width() - shown < 0.5,
+                    "at {width} the bar cuts through {:?}: {shown:.1} of {:.1} shows",
+                    text.galley.text(),
+                    whole.width()
+                );
+            }
             let menu = harness.get_by_label("…").rect();
             let edge =
                 right_left.get() - SPACE_5 - harness.ctx.global_style().spacing.item_spacing.x;
@@ -2358,7 +2384,7 @@ mod compact_bar_tests {
     /// and below it, where the preset group is cut off at its left and the menu stays whole.
     #[test]
     fn at_the_last_step_the_menu_holds_what_the_bar_gave_up() {
-        for width in [600.0, 400.0] {
+        for width in [540.0, 400.0] {
             menu_holds_what_the_bar_gave_up(width);
         }
     }

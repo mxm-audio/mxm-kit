@@ -22,6 +22,8 @@ fn wrapped_tabs_have_uniform_text_sized_targets_and_reserve_their_actual_height(
             let measured = geometry.clone();
             let content_top = Rc::new(Cell::new(0.0));
             let top = content_top.clone();
+            let left = Rc::new(Cell::new(0.0));
+            let workspace_left = left.clone();
             let consumed = Rc::new(Cell::new(0.0));
             let consumed_height = consumed.clone();
             let mut selected = 0;
@@ -38,6 +40,7 @@ fn wrapped_tabs_have_uniform_text_sized_targets_and_reserve_their_actual_height(
                     let bar = ViewBar::new(LABELS);
                     measured.set(bar.geometry(ui, ui.available_width()));
                     let before = ui.available_rect_before_wrap().top();
+                    workspace_left.set(ui.available_rect_before_wrap().left());
                     bar.show_paged(ui, &tokens, &mut selected);
                     top.set(ui.available_rect_before_wrap().top());
                     consumed_height.set(top.get() - before);
@@ -50,6 +53,14 @@ fn wrapped_tabs_have_uniform_text_sized_targets_and_reserve_their_actual_height(
                 (consumed.get() - layout.height).abs() < 1.0,
                 "{layout:?} vs {}",
                 consumed.get()
+            );
+            // Level with what stands under the bar: no gutter of its own.
+            let first = harness.get_by_label(LABELS[0]).rect();
+            assert!(
+                (first.left() - left.get()).abs() < 0.5,
+                "the first tab starts at {}, the workspace at {}",
+                first.left(),
+                left.get()
             );
             for (index, name) in LABELS.iter().enumerate() {
                 let rect = harness.get_by_label(name).rect();
@@ -84,6 +95,13 @@ fn wrapped_tabs_have_uniform_text_sized_targets_and_reserve_their_actual_height(
                     rect.expand(0.5).contains_rect(text),
                     "{name}: {text:?} outside {rect:?}"
                 );
+                // Nothing is drawn through a name: a line near a tab's foot cuts its descenders.
+                for shape in &harness.output().shapes {
+                    if let egui::epaint::Shape::LineSegment { points, .. } = &shape.shape {
+                        let line = egui::Rect::from_two_pos(points[0], points[1]);
+                        assert!(!line.intersects(text), "{name}: {line:?} crosses {text:?}");
+                    }
+                }
             }
         }
     }

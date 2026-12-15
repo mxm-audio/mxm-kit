@@ -60,12 +60,10 @@ use crate::typography::{label_style, value_style};
 /// **Every tier is drawn at [`KNOB_DIAMETER`].** The tier no longer sets a size; it sets whether
 /// the value is always visible.
 ///
-/// The diameters were 64/48/32, then briefly 52/36/24, and are now one number (owner, 2026-09-07,
-/// against Pigments: *"I don't think we should use the smaller knobs any more. Pigments also only
-/// have one size."*). Three sizes were never carrying the hierarchy anyway: a knob is a circle
-/// with an arc, and at 24 points it is a small circle with a small arc rather than a clearly
-/// lesser control. What actually ranks a parameter is where it sits, what it is called, and
-/// whether its value is on the face — which is what this enum still decides.
+/// One diameter for all (the owner, 2026-09-07: *"I don't think we should use the smaller knobs any
+/// more"*): a knob is a circle with an arc, and a smaller one is a small circle with a small arc
+/// rather than a clearly lesser control. What ranks a parameter is where it sits, what it is
+/// called, and whether its value is on the face, which is what this enum decides.
 ///
 /// The enum is kept rather than deleted because [`Size::value_always_visible`] is a real
 /// distinction, and because every consumer already names its tier.
@@ -84,20 +82,17 @@ pub enum Size {
 ///
 /// Big enough to aim at and to read an arc on, small enough that a row of them is not mostly
 /// knob. Comfortably above [`MIN_TARGET`], which a knob should be: it is dragged, not tapped.
-///
-/// 36 while the collection rendered in the toolkit's default face; 40 since Inter, for the reason
-/// [`MIN_TARGET`] gives — the type grew into the controls, and the controls are what should give.
-pub const KNOB_DIAMETER: f32 = 40.0;
+pub const KNOB_DIAMETER: f32 = 32.0;
 /// Every knob's column, in every editor: mxm-mono-08's, the collection's standard (the owner,
 /// 2026-09-24: *"as much standardisation as possible"*). The diameter alone is not enough: parameter
 /// labels need this shared reading width. Editors had set it five ways, from 44 to 78.
-pub const KNOB_COLUMN_MIN: f32 = 76.0;
+pub const KNOB_COLUMN_MIN: f32 = 68.0;
 
 /// A fader's height in a row of faders — an envelope's stages, a mixer's levels — name, track and
-/// reading together ([`slider_vertical`]): a track of about ninety points under a two-line name,
-/// long enough that a level reads as a proportion of its travel, short enough that a card of faders
+/// reading together ([`slider_vertical`]): a track of about sixty points under a two-line name,
+/// and a line more under a name of one, long enough that a level reads as a proportion of its travel, short enough that a card of faders
 /// stands beside a card of knobs. The owner, 2026-09-25: *"ADSRs are typically sliders"*.
-pub const FADER_HEIGHT: f32 = 144.0;
+pub const FADER_HEIGHT: f32 = 112.0;
 
 /// The column a knob of `size` stands in: its diameter and a gutter, at least [`KNOB_COLUMN_MIN`].
 /// With every tier one diameter that is [`KNOB_COLUMN_MIN`] for every knob; a name or reading wider
@@ -505,8 +500,9 @@ pub fn knob(
         // **A fixed box, centred over the knob.** Left-aligned text under a centred circle reads as
         // a mistake, and — worse — a name long enough to wrap used to push its own knob down, so a
         // row of knobs sat at three different heights depending on how long their names happened to
-        // be. The box is [`NAME_LINES`] tall whatever the name does, so every knob in a row starts
-        // at the same y by construction rather than by choosing short names.
+        // be. The box is [`name_lines`] tall whatever the name does, one number for the whole row,
+        // so every knob in it starts at the same y by construction rather than by choosing short
+        // names.
         let mut column = column.max(size.diameter().max(MIN_TARGET));
         // A view that names its widest reading holds it whole on the value line, as `knob_size`
         // counts it; a caller drawing a tree's leaf already passes a column that wide.
@@ -514,14 +510,7 @@ pub fn knob(
             column = column.max(text_width(ui, param.widest, value_style(ui.style())));
         }
 
-        let label = fixed_label(
-            ui,
-            param.label,
-            column,
-            NAME_LINES,
-            egui::TextStyle::Body,
-            None,
-        );
+        let label = name_label(ui, param.label, column);
 
         if let Some(buffer) = text_entry.as_mut() {
             outcome = text_entry_field(ui, buffer, size.diameter());
@@ -622,7 +611,7 @@ pub fn slider_vertical(
 ) -> ControlOutcome {
     let mut outcome = ControlOutcome::default();
     let width = width.max(MIN_TARGET);
-    let label_height = ui.text_style_height(&egui::TextStyle::Body) * NAME_LINES as f32;
+    let label_height = name_box_height(ui);
     let value_height = ui.text_style_height(&value_style(ui.style()));
     let track_height = (height - label_height - value_height - SPACE_2 * 2.0).max(MIN_TARGET);
 
@@ -631,14 +620,7 @@ pub fn slider_vertical(
         egui::Layout::top_down(egui::Align::Center),
         |ui| {
             ui.spacing_mut().item_spacing.y = SPACE_2;
-            let label = fixed_label(
-                ui,
-                param.label,
-                width,
-                NAME_LINES,
-                egui::TextStyle::Body,
-                None,
-            );
+            let label = name_label(ui, param.label, width);
 
             if let Some(buffer) = text_entry.as_mut() {
                 outcome = text_entry_field(ui, buffer, width);
@@ -856,7 +838,6 @@ fn slider_impl(
                 if source.is_some() {
                     ui.set_min_height(MIN_TARGET);
                 }
-                mark_slot(ui, tokens, param.marked);
                 let label = if param.quiet_label {
                     ui.label(
                         egui::RichText::new(param.label)
@@ -866,6 +847,8 @@ fn slider_impl(
                 } else {
                     ui.label(param.label)
                 };
+                // After the name, so the name starts where its track does.
+                mark_slot(ui, tokens, param.marked);
                 if let Some(source) = source.as_mut() {
                     source(ui);
                 }
@@ -883,7 +866,8 @@ fn slider_impl(
                     param.widest,
                     value_style,
                 ));
-                if ui.available_width() >= room + ui.spacing().item_spacing.x {
+                // The gap before the value is already behind the cursor.
+                if ui.available_width() + 0.5 >= room {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         value_text(ui, tokens, param);
                     });
@@ -944,7 +928,7 @@ fn mark_slot(ui: &mut Ui, tokens: &Tokens, marked: bool) {
     response.on_hover_text("A selected step sets this parameter");
 }
 
-/// How many lines a knob's name is given, whatever it needs.
+/// The most lines a knob's name is given, and what it is given where nothing has counted.
 ///
 /// Two, because *Filter envelope* and *Key tracking* wrap at a knob's width and *Cutoff* does not —
 /// and a row whose knobs sit at different heights because of that is the defect this fixes. A name
@@ -952,18 +936,64 @@ fn mark_slot(ui: &mut Ui, tokens: &Tokens, marked: bool) {
 /// round: the row stays put and the name is visibly too long.
 const NAME_LINES: usize = 2;
 
-/// The height of a knob's name box: [`NAME_LINES`] lines, whatever the name does.
+/// The scoped count [`with_name_lines`] sets while a row is measured and drawn.
+const NAME_LINES_SCOPE: &str = "mxm-ui-name-lines";
+
+/// How many lines the names above the knobs and faders of the row being drawn are given: what the
+/// longest of them needs, which the tree counts ([`with_name_lines`]), and [`NAME_LINES`] for a
+/// control drawn outside one. **A row whose names all fit on one line keeps no empty line above
+/// them.**
+fn name_lines(ui: &Ui) -> usize {
+    scoped_name_lines(ui).unwrap_or(NAME_LINES)
+}
+
+/// The count in force, or `None` where no row has set one.
+pub(crate) fn scoped_name_lines(ui: &Ui) -> Option<usize> {
+    ui.data(|data| data.get_temp(egui::Id::new(NAME_LINES_SCOPE)))
+}
+
+/// Runs `add` with the names above its knobs and faders given `lines`.
+pub(crate) fn with_name_lines<R>(ctx: &egui::Context, lines: usize, add: impl FnOnce() -> R) -> R {
+    let id = egui::Id::new(NAME_LINES_SCOPE);
+    let previous = ctx.data(|data| data.get_temp::<usize>(id));
+    ctx.data_mut(|data| data.insert_temp(id, lines));
+    let result = add();
+    ctx.data_mut(|data| match previous {
+        Some(previous) => {
+            data.insert_temp(id, previous);
+        }
+        None => {
+            data.remove::<usize>(id);
+        }
+    });
+    result
+}
+
+/// How many lines `name` takes above a knob or fader drawn `width` wide, at most [`NAME_LINES`].
+pub(crate) fn name_lines_at(ui: &Ui, name: &str, width: f32) -> usize {
+    let body = egui::TextStyle::Body;
+    let width = width.max(longest_word(ui, name, &body)) + 2.0 * NAME_SLACK;
+    let font = body.resolve(ui.style());
+    ui.painter()
+        .layout(name.to_owned(), font, Color32::PLACEHOLDER, width)
+        .rows
+        .len()
+        .clamp(1, NAME_LINES)
+}
+
+/// The height of a knob's name box: the row's [`name_lines`], whatever this name does.
 ///
 /// A control stacked beside a knob rather than under it drops by this much to clear the name — so
 /// that its *box* starts where the name ends, which is what reads as aligned when the control is
 /// taller than a line of text. Matching the text baselines instead leaves a button's frame
 /// standing proud of the label it sits beside (owner, 2026-09-22).
 ///
-/// Exposed because [`NAME_LINES`] is private and a copy in a plugin would rot silently.
+/// **Asked while the row is drawn, not while its tree is built**, where the row has not counted
+/// its names yet: a tree says it with [`crate::tree::Anchor::NameBox`].
 /// `selector_impl` does the same sum inline for its own `beside_knob` case.
 #[must_use]
 pub fn name_box_height(ui: &Ui) -> f32 {
-    ui.text_style_height(&egui::TextStyle::Body) * NAME_LINES as f32
+    ui.text_style_height(&egui::TextStyle::Body) * name_lines(ui) as f32
 }
 
 /// A segmented control, §7.3: 2–5 mutually exclusive options.
@@ -1719,17 +1749,15 @@ fn wave_cell() -> Vec2 {
 /// Lays out the label of a control that may share a row with a knob, so the control sits on the
 /// knob's grid.
 ///
-/// A knob's column is a fixed grid: a name box [`NAME_LINES`] tall with the name on its **bottom**
+/// A knob's column is a fixed grid: a name box [`name_lines`] tall with the name on its **bottom**
 /// line, `SPACE_2`, the circle. A control laid out plainly beside it — one label line, `SPACE_2`,
 /// its cells — starts where the knob's box starts, so in a top-aligned row its label sits a whole
 /// line above the knob's name, and its cells sit that line plus a knob's radius minus half a cell
-/// above the circle. **Measured**, at `Standard` with the Body line at 14.9 px: the label 14.9 px
-/// high and the cells 22.9 px high, which is not a style. The wave picker had the eight and still
-/// missed the line, because the eight was written when a name box was one line tall.
+/// above the circle.
 ///
 /// So beside a knob the label is dropped onto the knob's name line and the content onto the
 /// circle's centre — two spacers, both derived from the knob's own geometry, so the next size tier
-/// or a change to `NAME_LINES` moves them with it. **The row must be top-aligned**
+/// or a row of longer names moves them with it. **The row must be top-aligned**
 /// (`Ui::horizontal_top`): the knob's grid is built from the top down, and a row that centres its
 /// children moves each by half its own height, which undoes this by a different amount for every
 /// pair.
@@ -1738,7 +1766,7 @@ fn wave_cell() -> Vec2 {
 fn beside_a_knob(ui: &mut Ui, label: &str, beside: Option<Size>, content_height: f32) {
     if beside.is_some() {
         let line = ui.text_style_height(&egui::TextStyle::Body);
-        ui.add_space(line * (NAME_LINES - 1) as f32);
+        ui.add_space(line * (name_lines(ui) - 1) as f32);
     }
     ui.label(label);
     if let Some(beside) = beside {
@@ -1775,9 +1803,24 @@ impl Wave {
     }
 }
 
-/// Paints one cycle of `wave` inside `rect`, inset so the stroke never touches the border.
+/// The box `wave`'s unit picture is drawn in, inside its cell.
+///
+/// A waveform takes the cell's width, inset so the stroke never touches the border. The quarter note
+/// is a symbol and keeps its proportions, five wide to four high, whatever its square cell measures:
+/// in a waveform's box it flattened into a tick as the cells grew smaller.
+fn wave_box(rect: Rect, wave: Wave) -> Rect {
+    match wave {
+        Wave::QuarterNote => {
+            let height = rect.height() - SPACE_2 - HAIRLINE;
+            Rect::from_center_size(rect.center(), Vec2::new(height * 1.25, height))
+        }
+        _ => rect.shrink2(Vec2::new(SPACE_2, SPACE_2 + HAIRLINE * 2.0)),
+    }
+}
+
+/// Paints one cycle of `wave` inside `rect` ([`wave_box`]).
 fn paint_wave(painter: &egui::Painter, rect: Rect, wave: Wave, ink: Color32) {
-    let box_ = rect.shrink2(Vec2::new(SPACE_2, SPACE_2 + HAIRLINE * 2.0));
+    let box_ = wave_box(rect, wave);
     let points = wave
         .path()
         .iter()
@@ -2512,19 +2555,14 @@ fn selector_impl(
 
     ui.vertical(|ui| {
         // A selector is already one text row: name and chosen value belong together. Beside a
-        // knob that row aligns with the bottom line of the knob's fixed two-line name box. Unlike
+        // knob that row aligns with the bottom line of the knob's name box. Unlike
         // a segmented control, it has no separate content row to lower onto the knob circle.
         if beside_knob {
-            let body = ui
-                .style()
-                .text_styles
-                .get(&egui::TextStyle::Body)
-                .expect("egui always defines Body");
             let line = ui.text_style_height(&egui::TextStyle::Body);
-            // `horizontal` centres the Body text in the pointer-height response. Offset by half
-            // the glyph size so that centre lands on the bottom line of `fixed_label`, rather
-            // than blindly adding a whole line and landing below it.
-            ui.add_space((line * (NAME_LINES - 1) as f32 - body.size / 2.0).max(0.0));
+            // `horizontal` centres the text in a row a pointer target high, so the row starts that
+            // much above the name box's bottom line.
+            let above = (MIN_TARGET - line) / 2.0;
+            ui.add_space((line * (name_lines(ui) - 1) as f32 - above).max(0.0));
         }
 
         ui.horizontal(|ui| {
@@ -2940,9 +2978,11 @@ pub fn toggle_sized(
         Stroke::new(if *on { 2.0 } else { HAIRLINE }, stroke),
         StrokeKind::Inside,
     );
+    // Centred, as a selector's cells and the plain buttons are: one made wider by its neighbours
+    // would otherwise carry all its spare room on one side.
     painter.text(
-        rect.left_center() + Vec2::new(SPACE_3, 0.0),
-        Align2::LEFT_CENTER,
+        rect.center(),
+        Align2::CENTER_CENTER,
         label,
         egui::TextStyle::Button.resolve(ui.style()),
         text,
@@ -2996,9 +3036,7 @@ pub fn toggle_beside(
     beside: Size,
     description: &str,
 ) -> bool {
-    let line = ui.text_style_height(&egui::TextStyle::Body);
-    let knob = beside.diameter().max(MIN_TARGET);
-    let drop = line * NAME_LINES as f32 + SPACE_2 + (knob - MIN_TARGET) / 2.0;
+    let drop = knob_line_drop(ui, beside);
     let mut changed = false;
     ui.vertical(|ui| {
         ui.add_space(drop);
@@ -3045,7 +3083,7 @@ pub fn toggle_compact(
     );
     if marked {
         painter.circle_filled(
-            rect.right_top() + Vec2::new(-SPACE_3, SPACE_3),
+            rect.right_top() + Vec2::new(-MARK_INSET, MARK_INSET),
             HAIRLINE * 2.0,
             text,
         );
@@ -3754,7 +3792,29 @@ fn value_label(ui: &mut Ui, tokens: &Tokens, param: &ParamView<'_>, width: f32) 
         tokens.text_primary
     };
     let style = value_style(ui.style());
-    fixed_label(ui, param.text, width, 1, style, Some(colour));
+    let width = width.max(longest_word(ui, param.text, &style));
+    let height = ui.text_style_height(&style);
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(width, height), Sense::hover());
+    let text = egui::RichText::new(param.text)
+        .text_style(style)
+        .color(colour);
+    // **Truncate, not extend.** Extending kept the height fixed and moved the defect to the other
+    // axis: a long value pushed `min_rect` out and the whole card grew sideways as the knob turned.
+    // A box that is the column's width fits every value these parameters produce, so the ellipsis
+    // is a backstop and not the normal case.
+    //
+    // In a child that does not grow this `Ui`, as [`name_label`]'s is: egui's row is a hair taller
+    // than the style's line, and the box above is the reading's allocation.
+    let mut child = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(rect)
+            .layout(egui::Layout::top_down(egui::Align::Center)),
+    );
+    child.add(
+        egui::Label::new(text)
+            .halign(egui::Align::Center)
+            .truncate(),
+    );
 }
 
 /// The width of the longest single word in `text`, laid out in `style`.
@@ -3778,61 +3838,35 @@ fn longest_word(ui: &Ui, text: &str, style: &egui::TextStyle) -> f32 {
         .fold(0.0, f32::max)
 }
 
-/// A label in a box of exactly `lines` lines, centred, whose height cannot depend on its content.
+/// Half a point of slack each side of a name's box: see [`name_label`].
+const NAME_SLACK: f32 = 0.5;
+
+/// A knob's or fader's name in its box, [`name_box_height`] tall and centred, whose height cannot
+/// depend on the name.
 ///
 /// Returns the label's `Response` so a control can still be `labelled_by` it — a painted string
 /// would have cost the accessible name, which is never worth a layout fix.
-fn fixed_label(
-    ui: &mut Ui,
-    text: &str,
-    width: f32,
-    lines: usize,
-    style: egui::TextStyle,
-    colour: Option<Color32>,
-) -> Response {
-    let height = ui.text_style_height(&style) * lines as f32;
-    let width = width.max(longest_word(ui, text, &style));
+fn name_label(ui: &mut Ui, name: &str, width: f32) -> Response {
+    let style = egui::TextStyle::Body;
+    let height = name_box_height(ui);
+    let width = width.max(longest_word(ui, name, &style));
     let (rect, _) = ui.allocate_exact_size(Vec2::new(width, height), Sense::hover());
 
-    let mut rich = egui::RichText::new(text).text_style(style);
-    if let Some(colour) = colour {
-        rich = rich.color(colour);
-    }
-
-    let label = egui::Label::new(rich).halign(egui::Align::Center);
-    // One line extends into the spacing beside it; more than one wraps inside the box it was given.
-    // **Truncate, not extend.** Extending kept the height fixed and moved the defect to the other
-    // axis: a long value pushed `min_rect` out and the whole card grew sideways as the knob turned.
-    // A box that is the column's width fits every value these parameters produce, so the ellipsis
-    // is a backstop and not the normal case.
-    let label = if lines == 1 {
-        label.truncate()
-    } else {
-        label.wrap()
-    };
+    let label = egui::Label::new(egui::RichText::new(name).text_style(style))
+        .halign(egui::Align::Center)
+        .wrap();
 
     // **Not `Ui::put`**, which lays its widget out `centered_and_justified` — and a *justified*
     // wrapped label stretches every line but the last to fill the width, so "Pulse width" came out
     // as "P u l s e" over "width". Justification is for paragraphs, not for a two-word name.
     //
-    // Bottom-up for a name, so a one-line name sits against its knob instead of floating in the
-    // middle of a box sized for two.
-    let layout = if lines == 1 {
-        egui::Layout::top_down(egui::Align::Center)
-    } else {
-        egui::Layout::bottom_up(egui::Align::Center)
-    };
-    if lines == 1 {
-        return ui
-            .scope_builder(egui::UiBuilder::new().max_rect(rect).layout(layout), |ui| {
-                ui.add(label)
-            })
-            .inner;
-    }
-    // **Half a point of slack each side for a wrapped name.** The box is at least the name's
-    // longest word, and a knob at its narrowest is exactly that wide; egui then broke the word
-    // itself on a hair of floating point — *envelope* over three lines above a card's knob row. The
-    // name is centred, so a word that fits the box still lands inside it.
+    // Bottom-up, so a one-line name sits against its knob instead of floating in the middle of a
+    // box sized for two.
+    //
+    // **[`NAME_SLACK`] each side.** The box is at least the name's longest word, and a knob at its
+    // narrowest is exactly that wide; egui then broke the word itself on a hair of floating point —
+    // *envelope* over three lines above a card's knob row. The name is centred, so a word that fits
+    // the box still lands inside it.
     //
     // **In a child that does not grow this `Ui`**, because the slack is room for egui's wrap
     // decision and nothing more: the box above is the name's allocation. A scope would add what the
@@ -3841,8 +3875,8 @@ fn fixed_label(
     // same ids a scope would and advances this `Ui`'s the same way.
     let mut child = ui.new_child(
         egui::UiBuilder::new()
-            .max_rect(rect.expand2(Vec2::new(0.5, 0.0)))
-            .layout(layout),
+            .max_rect(rect.expand2(Vec2::new(NAME_SLACK, 0.0)))
+            .layout(egui::Layout::bottom_up(egui::Align::Center)),
     );
     child.add(label)
 }
@@ -3875,7 +3909,7 @@ fn value_text(ui: &mut Ui, tokens: &Tokens, param: &ParamView<'_>) {
 /// # Two floors, and the pointer minimum was never the binding one
 ///
 /// §11's pointer minimum is a floor: an unhittable segment is worse than an untidy row. But it is
-/// **32 points, and a word is usually wider than that**, so flooring there alone let a narrow card
+/// **[`MIN_TARGET`], and a word is usually wider than that**, so flooring there alone let a narrow card
 /// paint *Envelope* straight across its neighbours — the cell text is painted centred at
 /// `rect.center()` and is not clipped, so nothing stopped it and nothing measured it either. Seen
 /// in `mxm-mono-02`'s VCA, filter-envelope and PWM-source rows, in a reflowing layout; the fixed
@@ -4010,8 +4044,8 @@ pub fn shared_toggle_width(ui: &Ui, labels: &[&str]) -> f32 {
 /// and [`fixed_label`] never lets a box be narrower than a word. **Where the tier shows the value, the
 /// column holds the widest reading whole**: the value is one line and truncated where it does not
 /// fit, so a column holding only its longest word printed `0.060 s/o…` at a card's floor — the
-/// reason three editors had worked out their own reading columns. The height is the fixed two-line
-/// name box, the circle's band, and the value line when the tier shows one, each `SPACE_2` apart.
+/// reason three editors had worked out their own reading columns. The height is the row's name
+/// box ([`name_box_height`]), the circle's band, and the value line when the tier shows one, each `SPACE_2` apart.
 #[must_use]
 pub fn knob_size(ui: &Ui, name: &str, widest: &str, size: Size, column: f32) -> Vec2 {
     let value = value_style(ui.style());
@@ -4046,8 +4080,8 @@ pub fn cell_line_drop(ui: &Ui) -> f32 {
     label_line(ui) + SPACE_2
 }
 
-/// A one-line `ui.label` in the Body style, as tall as egui lays it out — which is not the font's row
-/// height (16.0 against 15.72 in Inter's Body size).
+/// A one-line `ui.label` in the Body style, as tall as egui lays it out — which is not quite the
+/// font's row height.
 fn label_line(ui: &Ui) -> f32 {
     ui.painter()
         .layout_no_wrap(
@@ -4094,7 +4128,7 @@ fn label_block(ui: &Ui, beside: Option<Size>, content_height: f32) -> f32 {
     // The label is a `ui.label`; the drop onto a knob's name line is `add_space` of row heights.
     let mut height = label_line(ui) + SPACE_2;
     if let Some(beside) = beside {
-        height += ui.text_style_height(&egui::TextStyle::Body) * (NAME_LINES - 1) as f32;
+        height += ui.text_style_height(&egui::TextStyle::Body) * (name_lines(ui) - 1) as f32;
         let lift = (beside.diameter().max(MIN_TARGET) - content_height) / 2.0;
         if lift > 0.0 {
             height += lift;
@@ -5151,12 +5185,10 @@ mod tests {
 
     #[test]
     fn a_switch_beside_a_knob_sits_on_the_knobs_grid() {
-        // **Measured, not reasoned about**, on a 1:1 render. Laid out plainly beside a `Standard`
-        // knob in a top-aligned row, a segmented control's label painted 14.9 px above the knob's
-        // name -- one Body line, because the knob's name box is two lines tall with the name on
-        // the second -- and its cells 22.9 px above the circle's centre. The wave picker's old
-        // eight-pixel lift left it 14.9 px high on both counts. Every tier, both kinds: a constant
-        // would be right for one tier and wrong for the rest.
+        // **Measured, not reasoned about**, on a 1:1 render. Laid out plainly beside a knob in a
+        // top-aligned row, a segmented control's label and cells stand above the knob's name and
+        // circle. Every tier, both kinds: a constant would be right for one tier and wrong for the
+        // rest.
         for tier in [Size::Primary, Size::Standard, Size::Compact] {
             let words = row_beside_a_knob(tier, move |ui| {
                 let mut selected = 0;
@@ -5334,7 +5366,7 @@ mod tests {
                 let name = "Pitch envelope";
                 let width = longest_word(ui, name, &egui::TextStyle::Body);
                 let lines = ui.text_style_height(&egui::TextStyle::Body) * NAME_LINES as f32;
-                let label = fixed_label(ui, name, width, NAME_LINES, egui::TextStyle::Body, None);
+                let label = name_label(ui, name, width);
                 height = label.rect.height() / lines;
             });
             output.textures_delta.clear();
@@ -6424,7 +6456,8 @@ mod tests {
                 egui::Shape::Path(path) => Some(path.visual_bounding_rect()),
                 _ => None,
             })
-            .find(|bounds| (bounds.width() - diameter).abs() < 3.0)
+            // Drawn inside the circle, under three quarters of a turn: a few points narrower.
+            .find(|bounds| (bounds.width() - diameter).abs() < diameter / 8.0)
             .map(|bounds| bounds.center().x);
 
         match arc {
@@ -6498,8 +6531,7 @@ mod tests {
 
     #[test]
     fn every_tier_meets_the_minimum_pointer_target() {
-        // §4.2: 24x24 logical at every scale. Compact sits exactly on the floor, which is why the
-        // allocation in `knob` takes `max(MIN_TARGET)` rather than trusting the diameter.
+        // §4.2, at every scale.
         for size in [Size::Primary, Size::Standard, Size::Compact] {
             assert!(
                 size.diameter() >= MIN_TARGET,

@@ -65,11 +65,13 @@ Does **not** own labels, parameter bindings, or data. Plugins and the player sup
 - **A toggle** is its painted label plus `SPACE_3` either side and no wider, with no ●/○ mark, and
   its width never depends on `marked`. Share widths with `shared_toggle_width`/`toggle_stack`.
   `toggle_labelled` paints one string and names another; `toggle_compact` is for dense rows only.
-- **Pointer floor 24 × 24** (WCAG 2.2 SC 2.5.8); controls draw at `MIN_TARGET`; density never
-  shrinks the type scale. A mixed-height row sets `interact_size.y` once and settles **upward**.
+- **Controls draw at `MIN_TARGET`, 20, the pointer floor**, and those of a card stand 24 from
+  centre to centre one under another (WCAG 2.2 SC 2.5.8's spacing). A mixed-height row sets `interact_size.y` once and
+  settles **upward**. A card's padding is `CARD_PADDING`, the room around and between cards `GUTTER`.
 - **One knob diameter.** Every knob stands in `control::knob_column`, a row of knobs is
   `tree::knob_row`, and **a knob that shows its value holds its widest reading whole** (`knob_size`,
   `widest`). Consumers use these rather than copying numbers. An envelope is a `tree::fader_row`.
+  **Knob rows one under another in a stack share their columns** (`tree::shared_columns`).
 
 ## The app bar and the preset browser — [NOTES.md § The app bar](NOTES.md#the-app-bar), [§ The preset browser](NOTES.md#the-preset-browser)
 
@@ -230,7 +232,8 @@ Does **not** own labels, parameter bindings, or data. Plugins and the player sup
 
 ## The knob grid — [NOTES.md § The knob grid](NOTES.md#the-knob-grid)
 
-- A knob's column is a fixed grid (`NAME_LINES` name box, `SPACE_2`, circle, one truncating value
+- A knob's column is a fixed grid (`name_box_height`, as many lines as the row's longest name needs
+  and at most `NAME_LINES`; `SPACE_2`, circle, one truncating value
   line); text never sizes it. **Not `Ui::put`**: build the `UiBuilder`. A knob is told its `column`
   and never asks `ui.available_width()`.
 - A control beside a knob sits on the knob's grid (`beside_a_knob`, `selector_beside`,

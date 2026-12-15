@@ -139,7 +139,8 @@ pub fn draw<K: Hash + Debug>(
                         let content_floor = mxm_ui::tree::card_floor(ui, title, &tree);
                         // As `paging::editor` sizes a card: its room reserved before drawing.
                         let room = chrome + reserved;
-                        let bottom = top + room - mxm_ui::space::SPACE_5 - mxm_ui::space::HAIRLINE;
+                        let bottom =
+                            top + room - mxm_ui::space::CARD_PADDING - mxm_ui::space::HAIRLINE;
                         ui.set_min_height((bottom - ui.cursor().top()).max(0.0));
                         let body = mxm_ui::tree::show_observed(
                             ui,
@@ -322,10 +323,8 @@ pub fn pictures(
         // kittest frames an app with an 8-point outer margin; a host gives the editor its window
         // edge to edge, so the panel draws over the whole screen. Inside the margin it had 16
         // points less each way, and a page the window holds split in the pictures.
-        // **The collection's fonts before the first frame**, as an editor's `build` applies them:
-        // a first frame in egui's own fonts plans other pages, and the pager's hysteresis can
-        // keep that plan at an opening size hugged to under a point of slack. Once, not every
-        // frame, which would keep the weighted cuts from binding.
+        // The collection's fonts in the first frame, once: every frame would keep the weighted cuts
+        // from binding.
         let fonts = std::cell::Cell::new(false);
         let mut harness = egui_kittest::Harness::builder()
             .with_size(size)
@@ -341,6 +340,11 @@ pub fn pictures(
             });
         harness.ctx.set_theme(theme);
         harness.ctx.all_styles_mut(|s| s.animation_time = 0.0);
+        // **A window has the fonts before its first frame, and this harness only after it**: a first
+        // frame in egui's own plans other pages, and the pager keeps that plan at an opening size
+        // hugged to a point or two. So it is forgotten, and made again in the fonts a window uses.
+        harness.step();
+        mxm_ui::paging::editor::forget(&harness.ctx);
         setup(&harness.ctx);
         for _ in 0..4 {
             harness.step();

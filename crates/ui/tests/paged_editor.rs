@@ -89,11 +89,11 @@ fn tiny_window_keeps_navigation_and_indivisible_content_reachable() {
     // points two sat side by side on each scrolling page (`a_scrolling_page_takes_what_fits_beside_
     // its_tall_card`), and four tabs fitted the bar.
     let ctx = Context::default();
-    let report = frame(&ctx, 200.0, 160.0);
+    let report = frame(&ctx, 200.0, 120.0);
     assert!(report.compact_navigation);
     assert!(report.scrolling);
     editor::request_card(&ctx, Key(7));
-    assert_eq!(frame(&ctx, 200.0, 160.0).visible[0].0, Key(7));
+    assert_eq!(frame(&ctx, 200.0, 120.0).visible[0].0, Key(7));
 }
 
 #[test]

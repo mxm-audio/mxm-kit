@@ -795,7 +795,10 @@ fn a_switch_beside_a_knob_stands_its_gap_from_the_circle_at_every_width() {
             ]),
         ]
     });
-    let drop = in_body(900.0, |ui| control::knob_line_drop(ui, Size::Standard));
+    // *Rate* is one line, and so is the row's name box.
+    let drop = in_body(900.0, |ui| {
+        control::with_name_lines(ui.ctx(), 1, || control::knob_line_drop(ui, Size::Standard))
+    });
     let gap = switch_gap(Size::Standard);
     assert!(close(gap, 18.0), "half the 34 it was: {gap}");
     for tree in &rows {
@@ -826,6 +829,49 @@ fn a_switch_beside_a_knob_stands_its_gap_from_the_circle_at_every_width() {
     let (min, _, rects) = layout(&tree, 400.0);
     assert!(close(rects[&1].left(), 40.0 + gap));
     assert!(close(min, 40.0 + gap + 28.0));
+}
+
+/// **A row whose names all fit on one line has no empty line above them, and one name that wraps
+/// gives every knob in its row two**, so the circles stay level whatever the names. The count is the
+/// outermost row's: a switch beside a knob, and a column that starts below its name, move with it.
+#[test]
+fn a_rows_names_take_the_lines_the_longest_needs() {
+    let knob = |key: u8, name: &str| {
+        (
+            Size::Standard,
+            leaf(
+                key,
+                Kind::Knob {
+                    name: name.to_owned(),
+                    widest: "100 %".to_owned(),
+                    size: Size::Standard,
+                    column: 0.0,
+                },
+            ),
+        )
+    };
+    let tall = |second: &str| {
+        let tree: Node<u8> = in_body(900.0, |ui| {
+            row(vec![
+                knob_row(ui, vec![knob(0, "Cutoff"), knob(1, second)]),
+                switch_beside_knob(Size::Standard, leaf(2, boxed(20.0, 20.0))),
+                stack(vec![below_knob_name(leaf(3, boxed(10.0, 10.0)))]),
+            ])
+        });
+        let (_, _, rects) = layout(&tree, 900.0);
+        assert!(
+            close(rects[&0].height(), rects[&1].height()),
+            "the circles of one row are level"
+        );
+        (rects[&0].height(), rects[&2].top(), rects[&3].top())
+    };
+    let line = in_body(900.0, |ui| ui.text_style_height(&egui::TextStyle::Body));
+    let one = tall("Drive");
+    let two = tall("Frequency modulation");
+    assert!(close(two.0 - one.0, line), "a line more: {one:?}, {two:?}");
+    assert!(close(two.1 - one.1, line), "and the switch with it");
+    assert!(close(two.2 - one.2, line), "and what starts below the name");
+    assert!(close(one.2, line), "one line high: {one:?}");
 }
 
 #[test]
@@ -1070,6 +1116,76 @@ fn a_knob_row_draws_the_knob_column_with_room_and_its_widest_knob_at_its_floor()
         "at its floor a column is its widest knob, {widest}: {:?}",
         rects[&0]
     );
+}
+
+/// **Knob rows one under another stand in the same columns**, however many knobs each has and
+/// however wide its names are, with room and at the stack's floor; a dimmed row is one of them. A
+/// row alone keeps its own.
+#[test]
+fn knob_rows_one_under_another_share_their_columns() {
+    let knob = |key: u8, name: &str| {
+        (
+            Size::Standard,
+            leaf(
+                key,
+                Kind::Knob {
+                    name: name.to_owned(),
+                    widest: "50 %".to_owned(),
+                    size: Size::Standard,
+                    column: 0.0,
+                },
+            ),
+        )
+    };
+    let short = |ui: &Ui| knob_row(ui, vec![knob(0, "Tap"), knob(1, "Pan"), knob(2, "Mix")]);
+    let long = |ui: &Ui| knob_row(ui, vec![knob(3, "Inharmonicity"), knob(4, "Fine")]);
+    let (tree, alone) = in_body(900.0, |ui| {
+        (
+            stack(vec![short(ui), Node::Disabled(Box::new(long(ui)))]),
+            short(ui),
+        )
+    });
+    let floor = in_body(900.0, |ui| tree.min_width(ui));
+    for width in [900.0, floor] {
+        let (_, _, rects) = layout(&tree, width);
+        for (above, below) in [(0u8, 3u8), (1, 4)] {
+            assert!(
+                close(rects[&above].center().x, rects[&below].center().x),
+                "at {width}: {:?} over {:?}",
+                rects[&above],
+                rects[&below]
+            );
+        }
+        assert!(
+            rects[&2].right() <= width + 0.05,
+            "at {width}: {:?}",
+            rects[&2]
+        );
+    }
+    // A reading far longer than the rest keeps to its own row.
+    let long_reading = (
+        Size::Standard,
+        leaf(
+            5u8,
+            Kind::Knob {
+                name: "Root".to_owned(),
+                widest: "C4 \u{2212}25 ct · 59.75".to_owned(),
+                size: Size::Standard,
+                column: 0.0,
+            },
+        ),
+    );
+    let apart = in_body(900.0, |ui| {
+        stack(vec![short(ui), knob_row(ui, vec![long_reading.clone()])])
+    });
+    for tree in [&alone, &apart] {
+        let (_, _, rects) = layout(tree, 900.0);
+        assert!(
+            close(rects[&0].width(), crate::control::KNOB_COLUMN_MIN),
+            "a row of its own: {:?}",
+            rects[&0]
+        );
+    }
 }
 
 /// A knob that shows its value holds its widest reading whole: the value is one line and would

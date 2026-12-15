@@ -1199,7 +1199,9 @@ look-ahead (the owner, 2026-10-11, from mxm-fx-oldify, where it took the latency
   `REFERENCE`: a window hugged to the opening page alone is as small as that page happens to be.
   `mxm_plugin_test::opening_size::derive` visits every planned page and does it, and
   `opening_size::is_the_budget_hugged` is the standing check each editor carries, to a gutter's
-  tolerance; both judge the panel with disclosures open, which is what §4.2 asks for. **A test that
+  tolerance; both judge the panel with disclosures open, which is what §4.2 asks for. **An editor
+  whose cards change with the model selected opens at the largest size any of them derives**
+  (`is_hugged_to`), or choosing another model splits the page it opened on. **A test that
   wants a particular card must request it**, not assume the opening page still holds it: which
   modules those are follows the measurement and moves with it.
 - **Every editing page must fit the quarter-4K budget in design-system §4.2.** Record physical

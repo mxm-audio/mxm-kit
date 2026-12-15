@@ -196,6 +196,8 @@ pub enum Anchor {
     /// never inside the column: the row reads the column's drawn width, so the distance is the same
     /// with room and at a card's floor. [`switch_beside_knob`].
     KnobSwitch(Size),
+    /// Below the name box of a knob beside it, where the knob's own column goes on.
+    NameBox,
     /// On a labelled segmented control's cell line.
     CellLine,
 }
@@ -396,6 +398,12 @@ pub fn switch_beside_knob<K>(size: Size, child: Node<K>) -> Node<K> {
     Node::Beside(Anchor::KnobSwitch(size), Box::new(child))
 }
 
+/// `child` below the name box of the knob beside it — the top of a column of controls that starts
+/// where the knob's own does.
+pub fn below_knob_name<K>(child: Node<K>) -> Node<K> {
+    Node::Beside(Anchor::NameBox, Box::new(child))
+}
+
 /// `child`, centred across the width offered.
 pub fn center<K>(child: Node<K>) -> Node<K> {
     Node::Center(Box::new(child))
@@ -486,6 +494,18 @@ struct Scope {
     cell: f32,
     disabled: bool,
     reserve: bool,
+    /// The columns a stack's knob rows share ([`shared_columns`]): set on such a row alone.
+    columns: Option<Shared>,
+}
+
+impl Scope {
+    /// What a knob row's own children are measured in: the columns it shares are its, not theirs.
+    fn inside(self) -> Self {
+        Self {
+            columns: None,
+            ..self
+        }
+    }
 }
 
 fn strs(options: &[String]) -> Vec<&str> {
@@ -791,6 +811,20 @@ impl<K: Hash + Debug> Node<K> {
     fn drawn_in(&self, ui: &Ui, offered: f32, scope: Scope) -> f32 {
         let min = self.min_in(ui, scope);
         match self {
+            // Sharing their columns, a row takes as many of them as it has knobs.
+            Self::Columns {
+                gap,
+                column: Some(_),
+                stretch: false,
+                children,
+            } if scope.columns.is_some() => {
+                let shared = scope.columns.expect("guarded");
+                let n = shared.count.max(1);
+                let column = ((offered - gap * gaps(n)) / n as f32)
+                    .min(shared.cap)
+                    .max(shared.min);
+                column * children.len() as f32 + gap * gaps(children.len())
+            }
             // Capped columns take what they are offered up to their cap.
             Self::Columns {
                 column: Some(column),
@@ -809,18 +843,12 @@ impl<K: Hash + Debug> Node<K> {
             Self::Space(size) => size.x,
             Self::Separator => 0.0,
             Self::Row { gap, children } => row_min(ui, children, *gap, scope),
-            Self::Columns {
-                gap,
-                column,
-                children,
-                ..
-            } => {
-                let n = children.len() as f32;
+            Self::Columns { gap, children, .. } => {
+                let shared = scope.columns.map_or(0.0, |shared| shared.min);
                 let widest = children
                     .iter()
-                    .map(|c| c.min_in(ui, scope))
-                    .fold(0.0, f32::max);
-                let _ = (n, column);
+                    .map(|c| c.min_in(ui, scope.inside()))
+                    .fold(shared, f32::max);
                 widest * children.len() as f32 + gap * gaps(children.len())
             }
             Self::Grid {
@@ -829,17 +857,12 @@ impl<K: Hash + Debug> Node<K> {
                 .iter()
                 .map(|c| c.min_in(ui, scope))
                 .fold(*column, f32::max),
-            Self::Wrap { children, .. } | Self::Stack { children, .. } => children
+            Self::Wrap { children, .. } => children
                 .iter()
                 .map(|c| c.min_in(ui, scope))
                 .fold(0.0, f32::max),
-            Self::Group(children) => {
-                children
-                    .iter()
-                    .map(|c| c.min_in(ui, scope))
-                    .fold(0.0, f32::max)
-                    + 2.0 * GROUP_INSET
-            }
+            Self::Stack { children, .. } => stack_min(ui, children, scope),
+            Self::Group(children) => stack_min(ui, children, scope) + 2.0 * GROUP_INSET,
             Self::Share(kind, child) => child.min_in(ui, child.shared(ui, *kind, scope)),
             Self::Reserve {
                 shown,
@@ -858,6 +881,103 @@ impl<K: Hash + Debug> Node<K> {
     }
 
     fn height_in(&self, ui: &Ui, width: f32, scope: Scope, row: Option<f32>) -> f32 {
+        match self.line_names(ui, width, scope) {
+            Some(lines) => {
+                control::with_name_lines(ui.ctx(), lines, || self.height_of(ui, width, scope, row))
+            }
+            None => self.height_of(ui, width, scope, row),
+        }
+    }
+
+    /// For a node that stands its controls side by side, or a control on a line of its own: how many
+    /// lines the names above its knobs and faders are given, so that every one of them starts at the
+    /// same height and a row of short names has no empty line above it. **The outermost such node
+    /// counts for everything in it**, because what stands beside what is its to keep level; `None`
+    /// inside one, and for a node with no name in it.
+    fn line_names(&self, ui: &Ui, width: f32, scope: Scope) -> Option<usize> {
+        let counts = matches!(
+            self,
+            Self::Row { .. }
+                | Self::Columns { .. }
+                | Self::Grid { .. }
+                | Self::Wrap { .. }
+                | Self::Leaf(_, Kind::Knob { .. } | Kind::VerticalSlider { .. })
+        );
+        if !counts || control::scoped_name_lines(ui).is_some() {
+            return None;
+        }
+        self.name_lines(ui, width, scope)
+    }
+
+    /// The most lines any knob's or fader's name in it needs, drawn `width` wide.
+    fn name_lines(&self, ui: &Ui, width: f32, scope: Scope) -> Option<usize> {
+        let each = |children: &[Self], widths: &mut dyn Iterator<Item = f32>| {
+            children
+                .iter()
+                .zip(widths)
+                .filter_map(|(child, width)| child.name_lines(ui, width, scope))
+                .max()
+        };
+        match self {
+            Self::Leaf(_, Kind::Knob { name, .. } | Kind::VerticalSlider { label: name, .. }) => {
+                Some(control::name_lines_at(ui, name, width))
+            }
+            Self::Leaf(..) | Self::Space(_) | Self::Separator => None,
+            Self::Row { gap, children } => {
+                let widths = row_widths(ui, children, *gap, width, scope);
+                each(children, &mut widths.into_iter())
+            }
+            Self::Columns { children, .. } => {
+                let (column, _) = self.column_width(ui, width, scope);
+                let scope = scope.inside();
+                children
+                    .iter()
+                    .filter_map(|c| c.name_lines(ui, c.in_column(ui, column, scope), scope))
+                    .max()
+            }
+            Self::Grid {
+                gap,
+                column,
+                even,
+                children,
+                ..
+            } => grid_lines(children, *column, width, *even)
+                .into_iter()
+                .filter_map(|line| {
+                    let span = line_span(*column, width, line.len(), *even);
+                    let column = line_columns(line.len(), *gap, span);
+                    let mut widths = line.iter().map(|c| c.in_column(ui, column, scope));
+                    each(line, &mut widths)
+                })
+                .max(),
+            Self::Wrap { children, .. } => {
+                let mut widths = children.iter().map(|c| c.min_in(ui, scope));
+                each(children, &mut widths)
+            }
+            Self::Stack { children, .. } => stack_name_lines(ui, children, width, scope),
+            Self::Group(children) => {
+                stack_name_lines(ui, children, width - 2.0 * GROUP_INSET, scope)
+            }
+            Self::Share(kind, child) => child.name_lines(ui, width, child.shared(ui, *kind, scope)),
+            // Whatever is shown, so that changing it moves nothing beside it.
+            Self::Reserve {
+                shown,
+                alternatives,
+            } => std::iter::once(&**shown)
+                .chain(alternatives)
+                .filter_map(|c| c.name_lines(ui, c.drawn_in(ui, width, scope), scope))
+                .max(),
+            Self::Pad { left, child, .. } => child.name_lines(ui, width - left, scope),
+            Self::Center(child) => child.name_lines(ui, child.drawn_in(ui, width, scope), scope),
+            Self::Beside(_, child) | Self::Disabled(child) => child.name_lines(ui, width, scope),
+            Self::Disclosure { header, body, .. } => {
+                let width = width - body_offset(ui, header).x;
+                body.name_lines(ui, body.drawn_in(ui, width, scope), scope)
+            }
+        }
+    }
+
+    fn height_of(&self, ui: &Ui, width: f32, scope: Scope, row: Option<f32>) -> f32 {
         match self {
             Self::Leaf(_, kind) => kind.height(ui, width, scope, row),
             Self::Space(size) => size.y,
@@ -868,6 +988,7 @@ impl<K: Hash + Debug> Node<K> {
             }
             Self::Columns { children, .. } => {
                 let (column, _) = self.column_width(ui, width, scope);
+                let scope = scope.inside();
                 children
                     .iter()
                     .map(|c| c.height_in(ui, c.in_column(ui, column, scope), scope, None))
@@ -963,6 +1084,23 @@ impl<K: Hash + Debug> Node<K> {
         }
     }
 
+    /// For a [`knob_row`], bare, dimmed or with room above it: its gap, its column and its knobs.
+    fn knob_row(&self) -> Option<(f32, f32, &[Self])> {
+        match self {
+            Self::Columns {
+                gap,
+                column: Some(column),
+                stretch: false,
+                children,
+            } => Some((*gap, *column, children)),
+            Self::Disabled(child)
+            | Self::Pad {
+                left: 0.0, child, ..
+            } => child.knob_row(),
+            _ => None,
+        }
+    }
+
     /// For a `Columns`: each column's width at `width`, and the columns' total.
     fn column_width(&self, ui: &Ui, width: f32, scope: Scope) -> (f32, f32) {
         let Self::Columns {
@@ -979,7 +1117,10 @@ impl<K: Hash + Debug> Node<K> {
         let total = if *stretch {
             width.max(min)
         } else {
-            column.map_or(min, |c| width.min(c * n).max(min))
+            let shared = scope
+                .columns
+                .map_or(0.0, |s| s.cap * n + gap * gaps(children.len()));
+            column.map_or(min, |c| width.min((c * n).max(shared)).max(min))
         };
         ((total - gap * gaps(children.len())) / n, total)
     }
@@ -995,6 +1136,7 @@ impl<K: Hash + Debug> Node<K> {
                     return 0.0;
                 };
                 let (column, total) = self.column_width(ui, width, scope);
+                let scope = scope.inside();
                 let drawn = last.in_column(ui, column, scope);
                 // Where `place_columns` puts the last one: centred in the last column.
                 let right = total - column + ((column - drawn) / 2.0).max(0.0) + drawn;
@@ -1102,8 +1244,18 @@ impl<K: Hash + Debug> Node<K> {
 fn anchor_drop(ui: &Ui, anchor: Anchor) -> f32 {
     match anchor {
         Anchor::Knob(size) | Anchor::KnobSwitch(size) => control::knob_line_drop(ui, size),
+        Anchor::NameBox => control::name_box_height(ui),
         Anchor::CellLine => control::cell_line_drop(ui),
     }
+}
+
+/// A stack's narrowest: its widest child's.
+fn stack_min<K: Hash + Debug>(ui: &Ui, children: &[Node<K>], scope: Scope) -> f32 {
+    let columns = shared_columns(ui, children, scope);
+    children
+        .iter()
+        .map(|c| c.min_in(ui, in_stack(c, scope, columns)))
+        .fold(0.0, f32::max)
 }
 
 /// How far a row moves `child` from `gap` after `before`, which is drawn `width` wide: a
@@ -1187,16 +1339,85 @@ fn stretches<K>(node: &Node<K>) -> bool {
     matches!(node, Node::Leaf(_, kind) if kind.stretches_to_row())
 }
 
+/// The columns a stack's knob rows share: their narrowest, their cap, and the longest row's count.
+#[derive(Clone, Copy, Debug)]
+struct Shared {
+    min: f32,
+    cap: f32,
+    count: usize,
+}
+
+/// How much wider than another's one row's columns may be for the two to share ([`shared_columns`]).
+const ALIKE: f32 = 1.5;
+
+/// **Knob rows one under another stand in the same columns**, so a card of two rows reads as a grid
+/// however many knobs each has: every column as wide as the widest of them all needs, offered what
+/// the longest row is. `None` for a stack with fewer than two, and where one row's knobs need
+/// columns more than [`ALIKE`] times another's: a long reading on one knob would else set the width
+/// of every column in the card.
+fn shared_columns<K: Hash + Debug>(ui: &Ui, children: &[Node<K>], scope: Scope) -> Option<Shared> {
+    let alone = Scope {
+        columns: None,
+        ..scope
+    };
+    let mut rows = 0;
+    let mut narrowest = f32::INFINITY;
+    let mut shared = Shared {
+        min: 0.0,
+        cap: 0.0,
+        count: 0,
+    };
+    for (gap, column, knobs) in children.iter().filter_map(Node::knob_row) {
+        rows += 1;
+        let widest = knobs
+            .iter()
+            .map(|c| c.min_in(ui, alone))
+            .fold(0.0, f32::max);
+        let own = column - gap * gaps(knobs.len()) / knobs.len().max(1) as f32;
+        shared.min = shared.min.max(widest);
+        // As wide as the row draws its columns with room.
+        narrowest = narrowest.min(own.max(widest));
+        shared.cap = shared.cap.max(own);
+        shared.count = shared.count.max(knobs.len());
+    }
+    shared.cap = shared.cap.max(shared.min);
+    (rows > 1 && shared.cap <= ALIKE * narrowest).then_some(shared)
+}
+
+/// The scope `child` of a stack is measured and drawn in: `columns` for a knob row, none for anything
+/// else, whose own rows are not this stack's.
+fn in_stack<K: Hash + Debug>(child: &Node<K>, scope: Scope, columns: Option<Shared>) -> Scope {
+    Scope {
+        columns: columns.filter(|_| child.knob_row().is_some()),
+        ..scope
+    }
+}
+
 fn stack_widths<K: Hash + Debug>(
     ui: &Ui,
     children: &[Node<K>],
     width: f32,
     scope: Scope,
 ) -> Vec<f32> {
+    let columns = shared_columns(ui, children, scope);
     children
         .iter()
-        .map(|c| c.drawn_in(ui, width, scope))
+        .map(|c| c.drawn_in(ui, width, in_stack(c, scope, columns)))
         .collect()
+}
+
+fn stack_name_lines<K: Hash + Debug>(
+    ui: &Ui,
+    children: &[Node<K>],
+    width: f32,
+    scope: Scope,
+) -> Option<usize> {
+    let columns = shared_columns(ui, children, scope);
+    children
+        .iter()
+        .zip(stack_widths(ui, children, width, scope))
+        .filter_map(|(c, width)| c.name_lines(ui, width, in_stack(c, scope, columns)))
+        .max()
 }
 
 fn stack_height<K: Hash + Debug>(
@@ -1206,10 +1427,11 @@ fn stack_height<K: Hash + Debug>(
     width: f32,
     scope: Scope,
 ) -> f32 {
+    let columns = shared_columns(ui, children, scope);
     stack_widths(ui, children, width, scope)
         .into_iter()
         .zip(children)
-        .map(|(w, c)| c.height_in(ui, w, scope, None))
+        .map(|(w, c)| c.height_in(ui, w, in_stack(c, scope, columns), None))
         .sum::<f32>()
         + gap * gaps(children.len())
 }
@@ -1295,6 +1517,16 @@ struct Painter<'p, K> {
 
 impl<K: Hash + Debug> Node<K> {
     fn place(&self, ui: &mut Ui, rect: Rect, scope: Scope, p: &mut Painter<'_, K>) {
+        match self.line_names(ui, rect.width(), scope) {
+            Some(lines) => {
+                let ctx = ui.ctx().clone();
+                control::with_name_lines(&ctx, lines, || self.place_in(ui, rect, scope, p));
+            }
+            None => self.place_in(ui, rect, scope, p),
+        }
+    }
+
+    fn place_in(&self, ui: &mut Ui, rect: Rect, scope: Scope, p: &mut Painter<'_, K>) {
         match self {
             Self::Leaf(key, _) => {
                 let mut builder = UiBuilder::new()
@@ -1332,7 +1564,7 @@ impl<K: Hash + Debug> Node<K> {
             }
             Self::Columns { gap, children, .. } => {
                 let (column, _) = self.column_width(ui, rect.width(), scope);
-                place_columns(ui, children, *gap, column, rect.min, scope, p);
+                place_columns(ui, children, *gap, column, rect.min, scope.inside(), p);
             }
             Self::Grid {
                 gap,
@@ -1527,11 +1759,13 @@ fn place_stack<K: Hash + Debug>(
     scope: Scope,
     p: &mut Painter<'_, K>,
 ) {
+    let columns = shared_columns(ui, children, scope);
     let mut y = rect.top();
     for (child, width) in children
         .iter()
         .zip(stack_widths(ui, children, rect.width(), scope))
     {
+        let scope = in_stack(child, scope, columns);
         let height = child.height_in(ui, width, scope, None);
         child.place(
             ui,

@@ -117,11 +117,22 @@ pub fn is_the_budget_hugged(
     reveal: &dyn Fn(&egui::Context),
     panel: &mut impl FnMut(&mut egui::Ui),
 ) {
+    is_hugged_to(
+        size,
+        derive(reveal, panel).expect("the panel plans a page at the budget"),
+    );
+}
+
+/// `size` is `derived`, for an editor whose cards change with what is selected on it — a drum, a
+/// model: it opens at the largest [`derive`] of them all, or selecting another one splits its cards
+/// onto pages.
+pub fn is_hugged_to(size: egui::Vec2, derived: egui::Vec2) {
     assert!(
         size.x <= BUDGET.x && size.y <= BUDGET.y,
         "the opening size {size:?} is outside the quarter-4K budget {BUDGET:?}"
     );
-    let derived = derive(reveal, panel).expect("the panel plans a page at the budget");
+    // For whoever moves the size: `--nocapture` shows what it should be without a failure.
+    eprintln!("opening size {size:?}, the budget hugged {derived:?}");
     // **A gutter's worth of tolerance, not an exact match.** The rule is that the window hugs
     // its modules, and a few points either way is a font metric or a reflow rather than a
     // decision — nobody opens an editor and keeps its size anyway. What this catches is real
@@ -134,7 +145,7 @@ pub fn is_the_budget_hugged(
 }
 
 /// How tall the app bar is: its words are the text painted above this line.
-const BAR_HEIGHT: f32 = 44.0;
+const BAR_HEIGHT: f32 = mxm_ui::shell::APP_BAR_HEIGHT;
 
 /// What is wrong with the app bar in a window of `size`, or `None` when its `…` menu is drawn
 /// whole and no two of its words are drawn over each other.
@@ -198,6 +209,15 @@ pub fn bar_fault(size: egui::Vec2, panel: &mut impl FnMut(&mut egui::Ui)) -> Opt
 /// which is the minimum to take.
 pub fn bar_holds_from_the_minimum(minimum: egui::Vec2, panel: &mut impl FnMut(&mut egui::Ui)) {
     const ABOVE: u32 = 160;
+    // As `tree_checks` lists the cards' floors: what a minimum is taken from.
+    if std::env::var_os("MXM_FLOORS").is_some() {
+        let holds = (300..1200).step_by(2).find(|&from| {
+            (0..=ABOVE)
+                .step_by(8)
+                .all(|above| bar_fault(egui::vec2((from + above) as f32, 900.0), panel).is_none())
+        });
+        eprintln!("bar\tholds from\t{holds:?}");
+    }
     for extra in (0..=ABOVE).step_by(8) {
         let width = minimum.x + extra as f32;
         if let Some(fault) = bar_fault(egui::vec2(width, minimum.y), panel) {

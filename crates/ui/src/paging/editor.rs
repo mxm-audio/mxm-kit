@@ -75,6 +75,11 @@ fn card_id(key: Key) -> Id {
 pub fn report(ctx: &Context) -> Option<Report> {
     ctx.data(|d| d.get_temp::<Runtime>(runtime_id()).map(|r| r.report))
 }
+/// Forgets the plan in force, so the next frame plans afresh: for a check or a picture whose first
+/// frame was laid out in other fonts than a window's, which the pager would otherwise keep to.
+pub fn forget(ctx: &Context) {
+    ctx.data_mut(|d| d.remove::<Runtime>(runtime_id()));
+}
 pub fn request_card(ctx: &Context, key: Key) {
     ctx.data_mut(|d| d.insert_temp(request_id(), Request::Card(key)));
 }
@@ -394,7 +399,7 @@ fn show_trees<K: std::hash::Hash + std::fmt::Debug>(
     let trees: Vec<_> = (0..items.len()).map(|index| card(&body, index)).collect();
     // The chrome is the card's own: its title row and separator in the panel's style.
     let chrome = crate::shell::card_height(ui, "", 0.0);
-    let frame = 2.0 * (crate::space::SPACE_5 + crate::space::HAIRLINE);
+    let frame = 2.0 * (crate::space::CARD_PADDING + crate::space::HAIRLINE);
     let mut height = |index: usize, width: f32| {
         let tree = &trees[index];
         // Sized to what it reserves; the tree draws what it shows at the top.
@@ -661,7 +666,10 @@ fn show_source(
                         // height or a taller neighbour's; the tree draws what it shows at the top.
                         let top = ui.cursor().top();
                         ui.set_min_height(
-                            (rect.bottom() - crate::space::SPACE_5 - crate::space::HAIRLINE - top)
+                            (rect.bottom()
+                                - crate::space::CARD_PADDING
+                                - crate::space::HAIRLINE
+                                - top)
                                 .max(0.0),
                         );
                         // Names the card every control inside it registers under, so the keyboard

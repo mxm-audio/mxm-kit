@@ -19,7 +19,7 @@ pub const SPACE_2: f32 = 4.0;
 pub const SPACE_3: f32 = 8.0;
 /// Component padding.
 pub const SPACE_4: f32 = 12.0;
-/// Card padding and small gutters.
+/// Small gutters.
 pub const SPACE_5: f32 = 16.0;
 /// Section separation.
 pub const SPACE_6: f32 = 24.0;
@@ -28,26 +28,23 @@ pub const SPACE_7: f32 = 32.0;
 /// Sparse display spacing.
 pub const SPACE_8: f32 = 48.0;
 
+/// A card's padding, on every side inside its hairline.
+pub const CARD_PADDING: f32 = SPACE_4;
+/// The gutter between an editor's cards and the edges of its window, and the two bars' side margins.
+pub const GUTTER: f32 = SPACE_4;
+
 /// The starting design size, §4.2; each editor measures its own default within the fit budget.
 pub const REFERENCE: (f32, f32) = (1200.0, 760.0);
 
 // Resize minima belong to each editor's measured one-card floor (§4.3), not a shared constant.
 
-/// The height every rectangular control is drawn at, and the floor under every pointer target.
+/// The height every rectangular control is drawn at, and the floor under every pointer target, §4.2.
 ///
-/// It was 32, which is a number this project chose rather than one it could cite, and at 32 every
-/// button, selector, segment and slider track in the collection was a third taller than it needed
-/// to be. The owner asked for the density back (2026-09-07), against a reference interface whose
-/// controls sit near this size. 24×24 is WCAG 2.2 AA's Target Size (Minimum), SC 2.5.8, so the
-/// floor is now a standard rather than a preference; §4.2 keeps 40×40 as the preferred target for
-/// anything a performer reaches for while playing.
-///
-/// **28, not the 24 floor itself.** It was set to the floor exactly, and once Inter replaced the
-/// toolkit's default face the type filled the controls: the owner asked for the widgets back a few
-/// points rather than the type down, which is the right way round — a smaller word in a bigger box
-/// is a worse trade than the four points. So the collection *draws* at 28 and §4.2's minimum stays
-/// 24, which is what a floor is for.
-pub const MIN_TARGET: f32 = 28.0;
+/// newDAWn's height for a control (the owner, 2026-12-15: *"The more screen space there is for using
+/// the daw the better"*, then *"Make the same interface changes for the plugins"*). WCAG 2.2 AA's
+/// Target Size (Minimum), SC 2.5.8, takes a target smaller than 24 × 24 where the next one's centre
+/// is 24 away: with [`SPACE_2`] between two controls one under another, it is.
+pub const MIN_TARGET: f32 = 20.0;
 
 /// A one-pixel border. §3.3: cards establish groups with a flat surface, a hairline and spacing,
 /// never a simulated panel.

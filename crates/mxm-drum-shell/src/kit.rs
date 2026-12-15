@@ -41,6 +41,10 @@ pub const TRACE_BAND: f32 = 20.0;
 /// Between two cells, across and down.
 pub const GAP: f32 = SPACE_2;
 
+/// Room for a model's name in the caption type with its selector's carets: the longer names of the
+/// three drum machines whole. A longer one still ends in "…".
+const MODEL_ROOM: f32 = 150.0;
+
 /// The controls' inset from the cell's edge.
 const INSET: f32 = SPACE_1;
 
@@ -95,12 +99,13 @@ fn gap(ui: &Ui) -> f32 {
     ui.spacing().item_spacing.x
 }
 
-/// The narrowest a cell may be: its top row — name, Mute and Solo — and the inset either side.
-/// The model selector takes what that leaves, a name longer than it ending in "…".
+/// The narrowest a cell may be: its top row — name, Mute and Solo — or the model's name under it
+/// ([`MODEL_ROOM`]), and the inset either side.
 #[must_use]
 pub fn cell_width(ui: &Ui) -> f32 {
     let toggle = mxm_ui::control::toggle_compact_size().x;
-    name_width(ui) + 2.0 * toggle + 2.0 * gap(ui) + 2.0 * INSET
+    let controls = name_width(ui) + 2.0 * toggle + 2.0 * gap(ui);
+    controls.max(MODEL_ROOM) + 2.0 * INSET
 }
 
 /// A cell's height: its two rows of controls, the trace's band between them, and the inset.
