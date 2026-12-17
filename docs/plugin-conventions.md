@@ -1250,7 +1250,9 @@ keymap. **An editor keeps only the keys it uses; the rest are the host's** (2026
 keys an editor reads itself), so with an editor focused in Ableton Live or Bitwig, T plays a note and
 Space starts the transport while the language's keys stay; a text field keeps every key. A key an
 editor reads past the keymap (`consume_key` on F1, Home, End) goes in `takes_key`'s `OWN_KEYS`, or
-the host acts on it too. The forks' `PATCHES.md` have the mechanism (nice-plug-egui's *Host keys*). A
+the host acts on it too. **A Command chord an editor reads itself** (undo, the clipboard) it claims
+with `navigation::claim_chords` while it reads it, and gives back with an empty list; any other
+Command or Alt chord stays the host's. The forks' `PATCHES.md` have the mechanism (nice-plug-egui's *Host keys*). A
 plugin's own key tests press jobs, not keys: `keyboard_checks::key_of(VALUE)` (and `COARSE`,
 `MICRO`, `VIEW`, `OUT`) is the key the default keymap gives the job, so a remap of the default keymap
 changes no plugin's test (the owner, 2026-10-08). `mxm_ui::navigation::running` keeps a *surface* without a cursor — the developer

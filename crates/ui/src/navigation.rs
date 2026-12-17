@@ -265,9 +265,31 @@ const OWN_KEYS: [(egui::Modifiers, egui::Key); 4] = [
     (egui::Modifiers::COMMAND, egui::Key::Backspace),
 ];
 
+fn chords_id() -> Id {
+    registry_id().with("claimed chords")
+}
+
+/// Names the Command chords the editor reads itself from now on (undo and redo, select all, the
+/// clipboard, each read with `consume_key`), so [`takes_key`] claims them for its window and a host
+/// hands them over instead of keeping them; an empty list gives them back. Matched as
+/// `consume_key` matches them, so a pattern without Shift also claims the chord with it. An editor
+/// names a chord only where it reads it, so the host keeps its own undo everywhere else. Called
+/// each frame, it stores nothing while the list is unchanged.
+pub fn claim_chords(ctx: &egui::Context, chords: &[(egui::Modifiers, egui::Key)]) {
+    ctx.data_mut(|data| {
+        let same = data
+            .get_temp::<std::sync::Arc<[(egui::Modifiers, egui::Key)]>>(chords_id())
+            .is_some_and(|claimed| *claimed == *chords);
+        if !same {
+            data.insert_temp(chords_id(), std::sync::Arc::<[_]>::from(chords));
+        }
+    });
+}
+
 /// Whether the editor takes `key` in this window, by the rule its own reading of the keys keeps: an
 /// arrow, or a key the keymap in use gives a job, and no chord with Command or Alt; or one of the
-/// keys it reads itself ([`OWN_KEYS`]). What an editor answers a host that offers it a key rather
+/// keys it reads itself ([`OWN_KEYS`]), or a chord it claimed ([`claim_chords`]). What an editor
+/// answers a host that offers it a key rather
 /// than letting its window have it (Ableton Live 11.3.13 handed a VST3 editor its letters and Shift
 /// with the arrows that way), and which keys its window keeps when it has them (Live 11.3.25 hands
 /// it every key, and the rest go back: baseview's *Keys the editor ignores go to the host*). A key
@@ -277,6 +299,15 @@ pub fn takes_key(ctx: &egui::Context, key: egui::Key, modifiers: egui::Modifiers
         .iter()
         .any(|(pattern, own)| *own == key && modifiers.matches_logically(*pattern))
     {
+        return true;
+    }
+    let claimed = ctx
+        .data(|data| data.get_temp::<std::sync::Arc<[(egui::Modifiers, egui::Key)]>>(chords_id()));
+    if claimed.is_some_and(|claimed| {
+        claimed
+            .iter()
+            .any(|(pattern, own)| *own == key && modifiers.matches_logically(*pattern))
+    }) {
         return true;
     }
     if modifiers.command || modifiers.alt {
@@ -1294,6 +1325,25 @@ mod host_key_tests {
         assert!(takes_key(&ctx, Key::End, none));
         assert!(takes_key(&ctx, Key::Backspace, Modifiers::COMMAND));
         assert!(!takes_key(&ctx, Key::F1, Modifiers::COMMAND));
+    }
+
+    /// A chord the editor claims is its window's while claimed, Shift with it too; the others, and
+    /// all of them once the claim is given back, stay the host's.
+    #[test]
+    fn a_claimed_chord_is_the_editors_until_given_back() {
+        let ctx = egui::Context::default();
+        let command = Modifiers::COMMAND;
+        let shift = Modifiers::COMMAND | Modifiers::SHIFT;
+        assert!(!takes_key(&ctx, Key::Z, command));
+        claim_chords(&ctx, &[(command, Key::Z), (command, Key::C)]);
+        assert!(takes_key(&ctx, Key::Z, command));
+        assert!(takes_key(&ctx, Key::Z, shift));
+        assert!(takes_key(&ctx, Key::C, command));
+        assert!(!takes_key(&ctx, Key::V, command));
+        assert!(!takes_key(&ctx, Key::Z, Modifiers::ALT));
+        claim_chords(&ctx, &[]);
+        assert!(!takes_key(&ctx, Key::Z, command));
+        assert!(!takes_key(&ctx, Key::C, command));
     }
 
     /// The keymap in use, not the default, decides: the shared one read into the window.
