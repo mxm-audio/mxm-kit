@@ -391,16 +391,35 @@ impl<'a> Stretcher<'a> {
         // **The period narrows the search, but not near an attack** (the sampler's rule): across
         // an onset the material isn't periodic, and narrowing onto the sustain's period there leaves
         // the search unable to reach the offset the attack needs.
-        let range = match self.periods.at(travel) {
-            Some(period) if !self.near_attack(travel) => (period * 0.5 + 1.0).max(0.0) as i32,
+        let range = |at: f64| match self.periods.at(at) {
+            Some(period) if !self.near_attack(at) => (period * 0.5 + 1.0).max(0.0) as i32,
             _ => blind,
         };
         let span = (search::ALIGN_SPAN_S * f64::from(self.rate)).min(self.window as f64 * 0.5);
-        let offset = search::align_offset(&self.mono, reference, travel, span, range);
+        let offset = search::align_offset(&self.mono, reference, travel, span, range(travel));
         let (onset, at) = self.boundaries[next];
         // Its last read before the onset's place must come before the onset.
         let reach = (at - n).min(self.window);
-        let position = (travel + offset).min(onset as f64 - reach as f64).max(0.0);
+        let limit = onset as f64 - reach as f64;
+        let mut position = travel + offset;
+        // **Held back short of the onset's place, a head stays aligned**: searched again below the
+        // limit, as a head laid there would be, so it still continues the other head. Laid on the
+        // limit, it would read out of phase, a pure tone jumping up to half a period at each
+        // splice in the last two windows before an attack or the input's end. The onset ahead is a
+        // window from the limit, so only an attack behind it counts as near: held further back
+        // there, a head would read that attack again, and it stays on the limit. So do the heads
+        // whose windows reach the onset's place: they read on into the onset there, and so the
+        // output ends on the input's own last frame.
+        if position > limit {
+            position = if at - n > self.window && !self.near_attack(limit) {
+                let range = range(limit);
+                let below = limit - f64::from(range);
+                (below + search::align_offset(&self.mono, reference, below, span, range)).min(limit)
+            } else {
+                limit
+            };
+        }
+        let position = position.max(0.0);
         Head {
             anchor: n as i64,
             position,

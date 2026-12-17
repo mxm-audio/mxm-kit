@@ -206,6 +206,71 @@ fn a_sine_and_a_twelve_harmonic_tone_keep_their_pitch() {
     }
 }
 
+/// The worst a cycle of `signal[from..to]`, rising zero-crossing to rising zero-crossing, is off
+/// `period`, in frames.
+fn worst_cycle(signal: &[f32], from: usize, to: usize, period: f64) -> f64 {
+    let crossings: Vec<f64> = signal[from..to]
+        .windows(2)
+        .enumerate()
+        .filter(|(_, pair)| pair[0] < 0.0 && pair[1] >= 0.0)
+        .map(|(n, pair)| n as f64 + f64::from(pair[0] / (pair[0] - pair[1])))
+        .collect();
+    assert!(crossings.len() > 10, "{} crossings", crossings.len());
+    crossings
+        .windows(2)
+        .map(|pair| (pair[1] - pair[0] - period).abs())
+        .fold(0.0, f64::max)
+}
+
+/// Held back so it reads nothing of the next onset before that onset's place, a head stays
+/// aligned: a sine stretched to twice its length keeps every cycle a period long up to the last
+/// window before the input's end, whose heads read on to its own last frame, and up to the last
+/// window before an attack. Plain or through a map whose last run stretches, at a length the
+/// period track's hops divide or not, and before an attack within the input. Laid on their limit
+/// instead, the heads before that window jump up to half a period, a few cents over the last
+/// stretch of a piece.
+#[test]
+fn a_head_held_back_before_an_onset_or_the_end_stays_aligned() {
+    let period = f64::from(RATE) / 440.0;
+    let window = window_frames(RATE);
+    let input = sine(440.0, 48_000, 0.5);
+    let plain = stretch(&[&input], 96_000, RATE, &go()).unwrap();
+    let mapped = stretch_mapped(
+        &[&input],
+        &[(0, 0), (24_000, 24_000), (48_000, 72_000)],
+        RATE,
+        &go(),
+    )
+    .unwrap();
+    let odd = sine(440.0, 46_500, 0.5);
+    let odd = stretch(&[&odd], 93_000, RATE, &go()).unwrap();
+    for (name, out) in [
+        ("plain", &plain[0]),
+        ("mapped", &mapped[0]),
+        ("46 500", &odd[0]),
+    ] {
+        let end = out.len();
+        let worst = worst_cycle(out, end - 12_000, end - window, period);
+        assert!(
+            worst < 0.5,
+            "{name}: a cycle {worst:.2} frames off a period"
+        );
+    }
+    // A burst at 24 000, its place at 48 000; a little short of the window before it, for where
+    // the detector puts the onset.
+    let mut burst = sine(440.0, 48_000, 0.3);
+    for (k, value) in burst[24_000..24_032].iter_mut().enumerate() {
+        let sign = if k % 2 == 0 { 1.0 } else { -1.0 };
+        *value += sign * 0.6 * (1.0 - k as f32 / 32.0);
+    }
+    let out = stretch(&[&burst], 96_000, RATE, &go()).unwrap();
+    let worst = worst_cycle(&out[0], 36_000, 48_000 - window - 400, period);
+    assert!(
+        worst < 0.5,
+        "before the burst: a cycle {worst:.2} frames off a period"
+    );
+}
+
 #[test]
 fn a_stereo_pair_keeps_each_channels_pitch_and_its_image() {
     let left = sine(440.0, 48_000, 0.5);

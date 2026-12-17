@@ -42,6 +42,11 @@ The sampler's own copies stay with it, under its licence, and are not owned here
   one is measured here, by its tests and by ear, never copied back by assumption.
 - **Attacks are read once, from their first frame, where the ratio (or the map) puts them**: no head
   reads past the next onset before that onset's place, and both are laid on it there.
+- **A head held back from the next onset or the input's end stays aligned**: searched again below
+  its limit, as a head laid there would be, so a held tone keeps its phase up to the last window.
+  Only the two heads whose windows reach the onset's place, and a head with an attack within a
+  window behind its limit (which it would read again), are laid on the limit itself. Held by
+  `a_head_held_back_before_an_onset_or_the_end_stays_aligned`.
 - **No ramps**: the output starts on the input's own frames, no head reads past either end, and the
   window sum is divided out. Stretched longer, the output ends on the input's own last frame.
 - **Every buffer sized by the input or the output is reserved fallibly** (`Error::NoMemory`), held
