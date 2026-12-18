@@ -169,7 +169,10 @@ Does **not** own labels, parameter bindings, or data. Plugins and the player sup
   the control putting back where it began (`drag`; an editor's own widget asks `drag::cancelled`),
   and **F1 shows the keys** from the keymap in use, an editor's jobs only (`navigation/sheet.rs`).
   Tests press jobs, not keys (`navigation::key_of`, test-only), so a remap of the default keymap
-  changes no test here. OPEN while a verb is armed keeps the edit and opens nothing. A verb an editor has nothing for
+  changes no test here. OPEN while a verb is armed keeps the edit and opens nothing. **A chord
+  ends an armed verb, kept; undo cancels a stepped one and is spent on it**, never the editor's undo
+  too; a disabled control answers no value keys, and a read-only knob ends its keyboard gesture
+  ([NOTES.md § The keyboard language](NOTES.md#the-keyboard-language)). A verb an editor has nothing for
   (DUPLICATE) is ended as soon as it's armed, its end dropped; `Output::Begin` is ignored.
 - **The keys are the keymap in use in the shared folder** `<config>/mxm/keymaps/` (`keymaps`; the
   owner, 2026-10-12: "a unified key language in the daw and in the plugins"), newDAWn's too. An

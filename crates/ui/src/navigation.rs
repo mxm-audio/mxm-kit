@@ -1532,6 +1532,58 @@ mod tests {
         assert_eq!(read(&ctx), Vec::new(), "once");
     }
 
+    /// **A chord ends a surface's gesture as the next command does**: kept, or put back by undo;
+    /// the chord itself is the editor's to read from egui's queue, so the surface hears no `Raw`
+    /// for it.
+    #[test]
+    fn a_chord_ends_a_surfaces_gesture() {
+        use mxm_keys::{Output, Verb};
+        let ctx = egui::Context::default();
+        let mut graph = spot(1, "graph", 0.0, 0.0);
+        graph.value = false;
+        graph.surface = true;
+        let spots = vec![graph];
+        let mut state = State::default();
+        state.settle(&spots[0]);
+        let read = |ctx: &egui::Context| {
+            ctx.data_mut(|d| d.remove_temp::<Vec<Output>>(surface_id()))
+                .unwrap_or_default()
+        };
+        let keys = |events: &[(Key, bool, egui::Modifiers)]| egui::RawInput {
+            events: events
+                .iter()
+                .map(|&(key, pressed, modifiers)| egui::Event::Key {
+                    key,
+                    physical_key: None,
+                    pressed,
+                    repeat: false,
+                    modifiers,
+                })
+                .collect(),
+            ..Default::default()
+        };
+        const MOVE: mxm_keys::Job = mxm_keys::Job::Verb(Verb::Move);
+        let none = egui::Modifiers::NONE;
+        let command = egui::Modifiers::COMMAND;
+        let stepped = [
+            (key_of(MOVE), true, none),
+            (key_of(MOVE), false, none),
+            (Key::ArrowUp, true, none),
+            (Key::ArrowUp, false, none),
+        ];
+        for (chord, end) in [(Key::A, Output::Finish), (Key::Z, Output::Cancel)] {
+            frame(&ctx, &mut state, &spots, keys(&stepped));
+            assert!(!read(&ctx).contains(&Output::Finish), "MOVE armed");
+            frame(
+                &ctx,
+                &mut state,
+                &spots,
+                keys(&[(chord, true, command), (chord, false, command)]),
+            );
+            assert_eq!(read(&ctx), vec![end], "{chord:?}");
+        }
+    }
+
     /// **The editor's own widget is operated by the language** ([`surface`]): on it, the arrows,
     /// the verbs' steps (DUPLICATE's too) and the gesture's end go to the editor, the cursor stays,
     /// and VIEW still leaves it for the next card.

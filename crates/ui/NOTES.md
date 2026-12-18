@@ -936,6 +936,16 @@ kept or cancelled, chaining each press from where the last one landed. Enter, Es
 every chord with `Command` or `Alt` stay in egui's queue for the controls. `mxm-plugin-test`'s
 coverage check presses the language's keys.
 
+**The engine hears every chord too** (but with an arrow), as newDAWn's does, so a chord ends an
+armed verb as the next command does, kept, and undo cancels a stepped gesture and is spent on it,
+taken out of egui's queue so the editor does not undo as well (the engine's `press`). Left out of
+the engine, a chord left VALUE armed and the knob's anchor (`gesture_id`) standing: after an
+editor's undo, the next step went on from the step the undo took back (the multisampler's zone
+editor review, 2026-12-17; `under_the_language_a_chord_ends_value`). **A disabled control answers no
+value keys and drops them** (`owns_value_keys`, `toggle_keyboard`), and **a read-only knob ends its
+keyboard gesture** (`keyboard_closed`): a toggle in a disabled scope flipped under VALUE, and a knob
+turned read only mid-gesture kept its anchor for its next one.
+
 Every editor's cursor reads the language since 2026-10-08, after a pilot on mxm-mono-08 from
 2026-10-07 (the owner: "Roll out the keyboard language"), and BACK alone never reveals the cursor
 (`escape_is_not_a_reveal`).

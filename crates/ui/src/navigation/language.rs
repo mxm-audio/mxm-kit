@@ -18,7 +18,9 @@
 //! - DELETE (and RIPPLE) put the parameter back to its default. OPEN types its value, in the
 //!   control's text entry (`take_type`; 2026-10-15). OPEN (Enter) and BACK (Escape) stay in egui's
 //!   queue too, for pressing a cell and closing what is open; Home and End and every
-//!   chord with `Command` or `Alt` are left for the controls and the host. OPEN while a verb is
+//!   chord with `Command` or `Alt` are left for the controls and the host. The engine hears a
+//!   chord too, so it ends an armed verb as the next command does, kept; undo cancels a stepped
+//!   gesture instead, and is spent on it, never the editor's undo as well. OPEN while a verb is
 //!   armed ends its gesture, keeping it, and opens nothing, as in newDAWn (the owner, 2026-10-08:
 //!   "if enter is not the end of the selection, what is?"): its Enter stays out of egui's queue.
 //! - DUPLICATE, a verb with nothing to copy in an editor, is ended as soon as it's armed, keeping
@@ -187,8 +189,19 @@ pub(super) fn read(
                 else {
                     return true;
                 };
-                // Chords with Command or Alt are the controls' and the host's.
+                // Chords with Command or Alt are the controls' and the host's, and stay in egui's
+                // queue. The engine hears them too, so one ends an armed verb as the next command
+                // does: undo cancels a stepped gesture and is spent on it, taken out below; any
+                // other keeps it. Not with an arrow, which a control steps where no cursor runs.
                 if modifiers.command || modifiers.alt {
+                    if let Some(chord) = to_key(*key).filter(|chord| chord.direction().is_none()) {
+                        let mods = Mods {
+                            shift: modifiers.shift,
+                            alt: modifiers.alt,
+                            command: modifiers.command,
+                        };
+                        keys_in.push((chord, mods, *pressed, event.clone(), true));
+                    }
                     return true;
                 }
                 let Some(key) = to_key(physical_key.unwrap_or(*key)) else {
@@ -221,8 +234,10 @@ pub(super) fn read(
         apply,
     );
     let mut keys_in = keys_in.into_iter().peekable();
+    // Undo spent on cancelling a gesture: not the editor's undo as well.
+    let mut spent = Vec::new();
     while left.is_empty() && state.awaiting.is_none() {
-        let Some((key, mods, pressed, ..)) = keys_in.next() else {
+        let Some((key, mods, pressed, event, _)) = keys_in.next() else {
             break;
         };
         let on = on_value(state);
@@ -235,8 +250,20 @@ pub(super) fn read(
             // its Enter leaves egui's queue.
             let armed_open = engine.keymap().job(key) == Some(Job::Action(Action::Open))
                 && matches!(engine.arrows(), Arrows::Edit { .. });
-            read.extend(engine.press(key, mods, at).into_iter().filter(|output| {
+            let chord = mods.command || mods.alt;
+            let answer = engine.press(key, mods, at);
+            if chord
+                && answer.contains(&Output::Cancel)
+                && !answer
+                    .iter()
+                    .any(|output| matches!(output, Output::Raw { .. }))
+            {
+                spent.push(event);
+            }
+            // A chord's own `Raw` is the editor's, read from egui's queue: no surface hears it.
+            read.extend(answer.into_iter().filter(|output| {
                 !(armed_open && *output == Output::Action(Action::Open))
+                    && !(chord && matches!(output, Output::Raw { .. }))
                     && !matches!(output, Output::Begin { .. })
             }));
             // An editor has nothing to duplicate: a press that arms DUPLICATE is ended at once,
@@ -295,6 +322,15 @@ pub(super) fn read(
             on_surface,
             apply,
         );
+    }
+    if !spent.is_empty() {
+        ctx.input_mut(|input| {
+            for event in &spent {
+                if let Some(at) = input.events.iter().position(|queued| queued == event) {
+                    input.events.remove(at);
+                }
+            }
+        });
     }
     let rest: Vec<_> = keys_in.map(|(.., event, kept)| (event, kept)).collect();
     if !left.is_empty() || !rest.is_empty() {

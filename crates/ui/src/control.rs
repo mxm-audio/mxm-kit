@@ -1293,11 +1293,41 @@ fn segmented_keyboard(
 /// by an open menu, a text field or the preset browser — and a knob answering an arrow meant for
 /// the menu edits a parameter behind it. Where no cursor runs, focus is the only way a control is
 /// reached at all, as it always was.
+///
+/// **A disabled control answers none.** The keys meant for it are taken and dropped, so they act
+/// neither now nor once it is enabled again.
 fn owns_value_keys(ui: &Ui, focused: bool) -> bool {
-    if crate::navigation::running(ui) {
+    let running = crate::navigation::running(ui);
+    let owns = if running {
         crate::navigation::keyboard_target(ui)
     } else {
         focused
+    };
+    if owns && !ui.is_enabled() {
+        if running {
+            let _ = crate::navigation::take_value_keys(ui.ctx());
+        }
+        return false;
+    }
+    owns
+}
+
+/// A knob or slider that cannot change now, read only: a keyboard gesture it had open ends, its
+/// anchor forgotten, or the next VALUE would step on from where it stood; the value keys meant for
+/// it are dropped, so they act neither now nor once it can change again.
+fn keyboard_closed(ui: &Ui, response: &Response) -> ControlOutcome {
+    let gesture_id = response.id.with("mxm-keyboard-gesture");
+    let open = ui.data_mut(|data| {
+        let open = data.remove_temp::<f64>(gesture_id).is_some();
+        data.remove::<f64>(gesture_id.with("origin"));
+        open
+    });
+    if crate::navigation::running(ui) && crate::navigation::keyboard_target(ui) {
+        let _ = crate::navigation::take_value_keys(ui.ctx());
+    }
+    ControlOutcome {
+        gesture_ended: open,
+        ..Default::default()
     }
 }
 
@@ -3116,6 +3146,13 @@ fn toggle_keyboard(ui: &Ui, on: &mut bool) -> bool {
     if !crate::navigation::keyboard_target(ui) {
         return false;
     }
+    // Disabled, it answers none, and the keys meant for it are dropped ([`owns_value_keys`]).
+    if !ui.is_enabled() {
+        if crate::navigation::running(ui) {
+            let _ = crate::navigation::take_value_keys(ui.ctx());
+        }
+        return false;
+    }
     let mut cell = usize::from(*on);
     if segmented_keyboard(ui, &mut cell, 2, None) {
         *on = cell == 1;
@@ -3222,7 +3259,7 @@ fn drag_edit(
 ) -> ControlOutcome {
     let mut outcome = ControlOutcome::default();
     if param.read_only {
-        return outcome;
+        return keyboard_closed(ui, response);
     }
 
     if response.double_clicked() {
@@ -3333,7 +3370,7 @@ fn slider_edit(
 ) -> ControlOutcome {
     let mut outcome = ControlOutcome::default();
     if param.read_only {
-        return outcome;
+        return keyboard_closed(ui, response);
     }
 
     if response.double_clicked() {
@@ -3397,7 +3434,7 @@ fn vertical_slider_edit(
 ) -> ControlOutcome {
     let mut outcome = ControlOutcome::default();
     if param.read_only {
-        return outcome;
+        return keyboard_closed(ui, response);
     }
 
     if response.double_clicked() {
@@ -3477,7 +3514,10 @@ fn keyboard_edit(
     let active = anchor.is_some();
     if !owns_value_keys(ui, response.has_focus()) {
         if active {
-            ui.data_mut(|data| data.remove::<f64>(gesture_id));
+            ui.data_mut(|data| {
+                data.remove::<f64>(gesture_id);
+                data.remove::<f64>(gesture_id.with("origin"));
+            });
             return ControlOutcome {
                 gesture_ended: true,
                 ..Default::default()
@@ -7545,6 +7585,146 @@ mod tests {
         assert!(
             asked[1].is_some_and(|value| (value - 0.6).abs() < 1e-9),
             "VALUE COARSE + ↑ is a coarse step: {asked:?}"
+        );
+    }
+
+    /// **A chord ends VALUE as the next command does** (the engine's rule, newDAWn's): a chord keeps
+    /// the step and stays the editor's to read; undo puts the step back instead and is spent on it,
+    /// never the editor's undo as well. Either way the knob forgets where its keys stood: the next
+    /// ↑ edits nothing, where it once stepped on from the step the chord ended.
+    #[test]
+    fn under_the_language_a_chord_ends_value() {
+        for (chord, undo) in [(Key::A, false), (Key::Z, true)] {
+            let mut asked = [None, None];
+            let mut rig = language_rig(&mut asked);
+            rig.frame(taps(&[key_of(VALUE), Key::ArrowUp]), |ui| {
+                two_knobs(ui, &mut asked)
+            });
+            assert!(asked[0].is_some_and(|value| (value - 0.51).abs() < 1e-9));
+            asked = [None, None];
+            let press = |pressed| egui::Event::Key {
+                key: chord,
+                physical_key: None,
+                pressed,
+                repeat: false,
+                modifiers: egui::Modifiers::COMMAND,
+            };
+            let mut read = false;
+            rig.frame(vec![press(true), press(false)], |ui| {
+                two_knobs(ui, &mut asked);
+                read = ui.input_mut(|input| input.consume_key(egui::Modifiers::COMMAND, chord));
+            });
+            if undo {
+                assert_eq!(asked[0], Some(0.5), "undo puts the step back");
+                assert!(!read, "and is spent on it");
+            } else {
+                assert_eq!(asked[0], None, "the step kept as it stood");
+                assert!(read, "the chord is the editor's");
+            }
+            asked = [None, None];
+            rig.frame(tap(Key::ArrowUp), |ui| two_knobs(ui, &mut asked));
+            assert_eq!(
+                asked,
+                [None, None],
+                "{chord:?}: VALUE ended, ↑ edits nothing"
+            );
+        }
+        // Undo with nothing stepped is the editor's.
+        let mut asked = [None, None];
+        let mut rig = language_rig(&mut asked);
+        rig.frame(tap(key_of(VALUE)), |ui| two_knobs(ui, &mut asked));
+        let press = |pressed| egui::Event::Key {
+            key: Key::Z,
+            physical_key: None,
+            pressed,
+            repeat: false,
+            modifiers: egui::Modifiers::COMMAND,
+        };
+        let mut read = false;
+        rig.frame(vec![press(true), press(false)], |ui| {
+            two_knobs(ui, &mut asked);
+            read = ui.input_mut(|input| input.consume_key(egui::Modifiers::COMMAND, Key::Z));
+        });
+        assert!(read, "nothing to put back: the editor's undo");
+    }
+
+    /// **A disabled control answers no value keys**, and drops them: VALUE on a disabled toggle
+    /// changes nothing, then or once it is enabled.
+    #[test]
+    fn under_the_language_a_disabled_toggle_ignores_value() {
+        let mut rig = Cursor::new();
+        let mut on = false;
+        let draw = |ui: &mut Ui, enabled: bool, on: &mut bool| {
+            crate::navigation::at(ui, "t", |ui| {
+                ui.add_enabled_ui(enabled, |ui| {
+                    toggle(ui, &crate::theme::LIGHT, "Toggle", on, false, "A toggle.")
+                })
+                .inner
+            })
+        };
+        for _ in 0..3 {
+            rig.frame(Vec::new(), |ui| {
+                draw(ui, false, &mut on);
+            });
+        }
+        assert_eq!(rig.nav.parameter(), Some("t"));
+        let mut changed = false;
+        rig.frame(taps(&[key_of(VALUE), Key::ArrowRight, key_of(OUT)]), |ui| {
+            changed |= draw(ui, false, &mut on);
+        });
+        rig.frame(Vec::new(), |ui| {
+            changed |= draw(ui, true, &mut on);
+        });
+        assert!(!changed && !on, "disabled: nothing, then or once enabled");
+        rig.frame(taps(&[key_of(VALUE), Key::ArrowRight, key_of(OUT)]), |ui| {
+            changed |= draw(ui, true, &mut on);
+        });
+        assert!(changed && on, "enabled: VALUE → turns it on");
+    }
+
+    /// **A knob turned read only under VALUE ends its keyboard gesture**: it reports the end, and
+    /// the next step starts from the value read back, not from where the keys last stood.
+    #[test]
+    fn under_the_language_a_knob_turned_read_only_ends_its_gesture() {
+        let mut rig = Cursor::new();
+        let draw = |ui: &mut Ui, read_only: bool| {
+            crate::navigation::at(ui, "a", |ui| {
+                let view = ParamView::new("a", "text", "A parameter.")
+                    .stepping(Steps {
+                        fine_up: 0.01,
+                        fine_down: 0.01,
+                        coarse_up: 0.1,
+                        coarse_down: 0.1,
+                    })
+                    .read_only(read_only);
+                let mut normalised = 0.5;
+                let outcome = knob(
+                    ui,
+                    &crate::theme::LIGHT,
+                    &view,
+                    &mut normalised,
+                    Size::Standard,
+                    Size::Standard.diameter(),
+                    &mut None,
+                    Wheel::Off,
+                );
+                (outcome, normalised)
+            })
+        };
+        let mut last = (ControlOutcome::default(), 0.5);
+        for _ in 0..3 {
+            rig.frame(Vec::new(), |ui| last = draw(ui, false));
+        }
+        rig.frame(taps(&[key_of(VALUE), Key::ArrowUp]), |ui| {
+            last = draw(ui, false)
+        });
+        assert!(last.0.gesture_started && (last.1 - 0.51).abs() < 1e-9);
+        rig.frame(Vec::new(), |ui| last = draw(ui, true));
+        assert!(last.0.gesture_ended && !last.0.changed, "read only: ended");
+        rig.frame(tap(Key::ArrowUp), |ui| last = draw(ui, false));
+        assert!(
+            last.0.gesture_started && (last.1 - 0.51).abs() < 1e-9,
+            "a new gesture from the value read back: {last:?}"
         );
     }
 
