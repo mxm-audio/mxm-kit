@@ -137,7 +137,7 @@ Does **not** own labels, parameter bindings, or data. Plugins and the player sup
   `paging::editor::show`; [NOTES.md § Grid sheets](NOTES.md#grid-sheets)): a blueprint's grid and a made-up circuit board
   (`sheets/circuit.rs`, meaning nothing), no paper, no lettering, in `sheet_grid` and
   `sheet_circuit`, **fainter than a card's border** (the owner, 2026-11-29;
-  `a_sheets_grid_and_circuit_are_fainter_than_a_cards_border`), framed in `border` as a card is. One to a room a card could stand in; **every room shows one 2K
+  `a_sheets_grid_and_circuit_are_fainter_than_a_cards_border`), framed in `border` as a card is. One to every blank room at least `sheets::MIN_SIDE` across and down (the owner, 2026-12-29: no blank strips left to the right of rows or in the bottom-right corner); **every room shows one 2K
   tile, drawn once into a texture** for a scale and a theme, never shapes drawn each frame; never
   a paging `Item`, never in `Report::visible` (its rectangles are `Report::sheets`), never a
   widget, none while a page scrolls.

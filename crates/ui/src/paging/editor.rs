@@ -423,13 +423,11 @@ fn show_trees<K: std::hash::Hash + std::fmt::Debug>(
     )
 }
 
-/// A grid sheet in each room `rows` leave in `viewport` at least a card's least height across and
-/// down; returns their rectangles. Nothing here is allocated, registered or reported but the
-/// rectangles: see [`super::sheets`].
+/// A grid sheet in each blank room `rows` leave in `viewport` (at least [`super::sheets::MIN_SIDE`]
+/// across and down); returns their rectangles. Nothing here is allocated, registered or reported
+/// but the rectangles: see [`super::sheets`].
 fn show_sheets(ui: &Ui, tokens: &Tokens, viewport: Rect, rows: &[super::sheets::Row]) -> Vec<Rect> {
-    // A room a card could stand in: a title and the shallowest plot the design system draws.
-    let least = crate::shell::card_height(ui, "", crate::visual::STATUS_HEIGHT);
-    let rooms = super::sheets::free_space(viewport, rows, least);
+    let rooms = super::sheets::free_space(viewport, rows, super::sheets::MIN_SIDE);
     let painter = ui.painter();
     for room in &rooms {
         super::sheets::paint(painter, tokens, *room);

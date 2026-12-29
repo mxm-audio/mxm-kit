@@ -41,6 +41,10 @@ mod circuit;
 /// A grid square in points, about: in pixels, the nearest whole number. Every fourth line is a
 /// major one.
 const GRID: f32 = SPACE_3;
+/// The narrowest or shallowest empty strip that still gets a grid sheet: one grid square (`GRID`,
+/// equal to `flow::GAP`), so any visible blank area wider than a card gutter carries the circuit
+/// board pattern without drawing a crushed sub-square sliver.
+pub const MIN_SIDE: f32 = GRID;
 /// How many squares a major line spans.
 const MAJOR: i32 = 4;
 /// How far a fine line is from the canvas toward `sheet_grid`.
@@ -60,10 +64,10 @@ pub struct Row {
 /// The rectangles of `viewport` no card is in, each a gap ([`GAP`]) clear of every card: to the
 /// right of each row, and below the last one, each at least `least` across and down.
 ///
-/// **Below the last row only when a card fits there** — `least` tall. Then the last row's room
-/// reaches the viewport's bottom and the band under its cards is a room too. Otherwise every room
-/// ends with its row, so a sheet ends on the line its row's cards do (§3.3) and the shallow band
-/// stays the window's margin. Empty when there are no rows.
+/// Below the last row when at least `least` of height remains: if the last row also leaves at
+/// least `least` to its right, that right-hand sheet runs down to the viewport's bottom and the
+/// bottom band stops at `last.end`; otherwise the bottom band spans the full viewport width so no
+/// blank bottom-right corner is left behind. Empty when there are no rows.
 #[must_use]
 pub fn free_space(viewport: Rect, rows: &[Row], least: f32) -> Vec<Rect> {
     let Some(last) = rows.last() else {
@@ -71,6 +75,7 @@ pub fn free_space(viewport: Rect, rows: &[Row], least: f32) -> Vec<Rect> {
     };
     let below = last.top + last.height + GAP;
     let deep = viewport.bottom() - below >= least;
+    let last_has_right = viewport.right() - (last.end + GAP) >= least;
     let mut free = Vec::new();
     for (index, row) in rows.iter().enumerate() {
         let bottom = if deep && index + 1 == rows.len() {
@@ -84,9 +89,14 @@ pub fn free_space(viewport: Rect, rows: &[Row], least: f32) -> Vec<Rect> {
         ));
     }
     if deep {
+        let right = if last_has_right {
+            last.end
+        } else {
+            viewport.right()
+        };
         free.push(Rect::from_min_max(
             pos2(viewport.left(), below),
-            pos2(last.end, viewport.bottom()),
+            pos2(right, viewport.bottom()),
         ));
     }
     free.retain(|rect| rect.width() >= least && rect.height() >= least);
@@ -423,6 +433,22 @@ mod tests {
         let free = free_space(viewport, &rows, 40.0);
         assert_eq!(free.len(), 2, "{free:?}");
         assert!(free.iter().all(|r| r.top() != rows[0].top), "{free:?}");
+    }
+
+    #[test]
+    fn a_narrow_last_row_margin_lets_the_bottom_band_span_the_viewport() {
+        let viewport = viewport();
+        // Last row ends 44 short of the right edge: 36 after the gap, narrower than `least = 40`.
+        let rows = vec![Row {
+            top: 60.0,
+            height: 400.0,
+            end: viewport.right() - 44.0,
+        }];
+        let free = free_space(viewport, &rows, 40.0);
+        assert_eq!(free.len(), 1, "{free:?}");
+        assert_eq!(free[0].left(), viewport.left());
+        assert_eq!(free[0].right(), viewport.right());
+        assert_eq!(free[0].bottom(), viewport.bottom());
     }
 
     #[test]
