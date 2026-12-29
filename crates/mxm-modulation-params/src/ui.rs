@@ -47,9 +47,11 @@
 //! It clears that pair's presence — **one parameter write**, with the amount left alone so re-adding
 //! restores the depth. [`crate::remove`] is the single place that happens.
 
-use egui::Ui;
+use egui::{Rect, Ui};
 use mxm_params::{ErasedParam, StepLaw};
-use mxm_ui::control::{self, ControlOutcome, Next, NextValue, ParamView, Press, Steps, Wheel};
+use mxm_ui::control::{
+    self, ControlOutcome, Next, NextValue, ParamView, Press, Size, Steps, Wheel,
+};
 use mxm_ui::space::{MIN_TARGET, SPACE_2};
 
 /// The shortest a route's slider track is drawn: six pointer targets, enough travel to aim a depth, so a card holding a route is never narrower than this
@@ -253,6 +255,231 @@ pub fn stack_size(ui: &Ui, panel: &str, routes: &[Route<'_>]) -> egui::Vec2 {
         0.0
     };
     egui::Vec2::new(width, height)
+}
+
+/// Draws a target's **active** routes only: nothing when no route is present, and the bordered
+/// group (title-only header + one depth row per present route) when at least one is. Adding a
+/// source lives on the parameter's tucked `+` trigger ([`trigger_on_knob`], [`trigger_on_fader`],
+/// [`trigger_at_bottom`], or [`chip`]).
+pub fn active_stack(
+    ui: &mut Ui,
+    tokens: &Tokens,
+    target: &str,
+    panel: &str,
+    routes: &[Route<'_>],
+    text_entry: &mut Option<String>,
+    setter: &ParamSetter<'_>,
+) -> StackOutcome {
+    active_stack_with_law(
+        ui,
+        tokens,
+        target,
+        panel,
+        routes,
+        text_entry,
+        setter,
+        &|_| StepLaw::Own,
+    )
+}
+
+/// [`active_stack`], with a per-route keyboard [`StepLaw`].
+#[allow(clippy::too_many_arguments)]
+pub fn active_stack_with_law(
+    ui: &mut Ui,
+    tokens: &Tokens,
+    target: &str,
+    panel: &str,
+    routes: &[Route<'_>],
+    text_entry: &mut Option<String>,
+    setter: &ParamSetter<'_>,
+    law: &dyn Fn(&Route<'_>) -> StepLaw,
+) -> StackOutcome {
+    let mut outcome = StackOutcome::default();
+    if !routes.iter().any(Route::is_present) {
+        return outcome;
+    }
+    mxm_ui::shell::group(ui, tokens, |ui| {
+        title_line(ui, tokens, panel);
+        for route in routes.iter().filter(|r| r.is_present()) {
+            if row(ui, tokens, target, route, law(route), text_entry, setter) {
+                outcome.amount_changed = true;
+            }
+        }
+    });
+    outcome
+}
+
+/// Title-only group header for an active route box: primary ink, `MIN_TARGET` height.
+fn title_line(ui: &mut Ui, tokens: &Tokens, panel: &str) {
+    ui.horizontal(|ui| {
+        ui.set_min_height(MIN_TARGET);
+        ui.label(egui::RichText::new(panel).color(tokens.text_primary));
+    });
+}
+
+/// The minimum width a card needs to hold a route box for `routes` without widening when the
+/// first route is added.
+#[must_use]
+pub fn route_min_width(ui: &Ui, panel: &str, routes: &[Route<'_>]) -> f32 {
+    let spacing = ui.spacing().item_spacing;
+    let inset = 2.0 * mxm_ui::tree::GROUP_INSET;
+    let widest_row = routes
+        .iter()
+        .map(|route| {
+            let widest = control::widest_value(|n| route.amount.format(n as f32));
+            let slider = control::slider_size(ui, route.source, true, &widest);
+            slider.x.max(TRACK_MIN) + spacing.x + control::REMOVE_SIZE
+        })
+        .fold(0.0, f32::max);
+    let title = ui
+        .painter()
+        .layout_no_wrap(
+            panel.to_owned(),
+            egui::TextStyle::Body.resolve(ui.style()),
+            egui::Color32::PLACEHOLDER,
+        )
+        .size()
+        .x;
+    widest_row.max(title) + inset
+}
+
+/// What [`active_stack`] occupies in `ui`, without drawing it: `x` is [`route_min_width`], and
+/// `y` is `0.0` when no route is present.
+#[must_use]
+pub fn active_stack_size(ui: &Ui, panel: &str, routes: &[Route<'_>]) -> egui::Vec2 {
+    let inset = 2.0 * mxm_ui::tree::GROUP_INSET;
+    let width = route_min_width(ui, panel, routes);
+    let rows: Vec<f32> = routes
+        .iter()
+        .filter(|route| route.is_present())
+        .map(|route| {
+            let widest = control::widest_value(|n| route.amount.format(n as f32));
+            control::slider_size(ui, route.source, true, &widest)
+                .y
+                .max(control::REMOVE_SIZE)
+        })
+        .collect();
+    if rows.is_empty() {
+        return egui::Vec2::new(width, 0.0);
+    }
+    let rows_height = rows.iter().sum::<f32>() + SPACE_2 * rows.len().saturating_sub(1) as f32;
+    egui::Vec2::new(width, inset + MIN_TARGET + SPACE_2 + rows_height)
+}
+
+/// The tucked bare `+` trigger on a knob leaf's `rect`, keyed by `key` for keyboard navigation.
+/// Returns `true` if a source was added this frame.
+#[allow(clippy::too_many_arguments)]
+pub fn trigger_on_knob(
+    ui: &mut Ui,
+    tokens: &Tokens,
+    knob_rect: Rect,
+    size: Size,
+    key: &str,
+    target: &str,
+    routes: &[Route<'_>],
+    setter: &ParamSetter<'_>,
+) -> bool {
+    let rect = control::knob_mod_rect(ui, knob_rect, size);
+    trigger_in(ui, tokens, rect, key, target, routes, setter)
+}
+
+/// The tucked bare `+` trigger on a vertical fader leaf's `rect`, keyed by `key`.
+#[allow(clippy::too_many_arguments)]
+pub fn trigger_on_fader(
+    ui: &mut Ui,
+    tokens: &Tokens,
+    fader_rect: Rect,
+    key: &str,
+    target: &str,
+    routes: &[Route<'_>],
+    setter: &ParamSetter<'_>,
+) -> bool {
+    let rect = control::fader_mod_rect(ui, fader_rect);
+    trigger_in(ui, tokens, rect, key, target, routes, setter)
+}
+
+/// The tucked bare `+` trigger bottom-aligned inside `rect` (for a `Kind::ModTrigger` leaf beside
+/// a toggle, segmented control or slider), keyed by `key`.
+#[allow(clippy::too_many_arguments)]
+pub fn trigger_at_bottom(
+    ui: &mut Ui,
+    tokens: &Tokens,
+    rect: Rect,
+    key: &str,
+    target: &str,
+    routes: &[Route<'_>],
+    setter: &ParamSetter<'_>,
+) -> bool {
+    let active = routes.iter().filter(|r| r.is_present()).count();
+    let absent: Vec<&Route<'_>> = routes.iter().filter(|r| !r.is_present()).collect();
+    let sources: Vec<&str> = absent.iter().map(|r| r.source).collect();
+    let chosen = if absent.is_empty() {
+        control::mod_trigger_bottom(ui, tokens, rect, target, &sources, active, None)
+    } else {
+        mxm_ui::navigation::at(ui, key, |ui| {
+            control::mod_trigger_bottom(ui, tokens, rect, target, &sources, active, None)
+        })
+    };
+    if let Some(index) = chosen {
+        crate::add(absent[index], setter);
+        return true;
+    }
+    false
+}
+
+/// The compact inline chip (`<panel>+`) for a modulation target without a dedicated control on
+/// its card, keyed by `key`.
+#[allow(clippy::too_many_arguments)]
+pub fn chip(
+    ui: &mut Ui,
+    tokens: &Tokens,
+    key: &str,
+    panel: &str,
+    target: &str,
+    routes: &[Route<'_>],
+    setter: &ParamSetter<'_>,
+) -> bool {
+    let active = routes.iter().filter(|r| r.is_present()).count();
+    let absent: Vec<&Route<'_>> = routes.iter().filter(|r| !r.is_present()).collect();
+    let sources: Vec<&str> = absent.iter().map(|r| r.source).collect();
+    let chosen = if absent.is_empty() {
+        control::mod_chip(ui, tokens, panel, target, &sources, active, None)
+    } else {
+        mxm_ui::navigation::at(ui, key, |ui| {
+            control::mod_chip(ui, tokens, panel, target, &sources, active, None)
+        })
+    };
+    if let Some(index) = chosen {
+        crate::add(absent[index], setter);
+        return true;
+    }
+    false
+}
+
+fn trigger_in(
+    ui: &mut Ui,
+    tokens: &Tokens,
+    rect: Rect,
+    key: &str,
+    target: &str,
+    routes: &[Route<'_>],
+    setter: &ParamSetter<'_>,
+) -> bool {
+    let active = routes.iter().filter(|r| r.is_present()).count();
+    let absent: Vec<&Route<'_>> = routes.iter().filter(|r| !r.is_present()).collect();
+    let sources: Vec<&str> = absent.iter().map(|r| r.source).collect();
+    let chosen = if absent.is_empty() {
+        control::mod_trigger_in(ui, tokens, rect, target, &sources, active, None)
+    } else {
+        mxm_ui::navigation::at(ui, key, |ui| {
+            control::mod_trigger_in(ui, tokens, rect, target, &sources, active, None)
+        })
+    };
+    if let Some(index) = chosen {
+        crate::add(absent[index], setter);
+        return true;
+    }
+    false
 }
 
 /// One live route: its amount, painted as its source and named in full for accessibility and the

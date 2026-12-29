@@ -56,6 +56,14 @@ Does **not** own labels, parameter bindings, or data. Plugins and the player sup
   (never a `✕`/`×` glyph), the whole square clickable, allocated even when `shown: false`. Where it
   clears a parameter it is a parameter control (cursor, focus ring, `marked`) whose `label` is what
   it removes (*"Remove LFO from Cutoff"*).
+- **The tucked modulation trigger is a bare `+`** (`control::mod_trigger`, `MOD_TRIGGER_SIZE`,
+  `MOD_TRIGGER_GAP`, owner 2026-12-29): unframed at rest (matching `remove_mark`), subtle
+  `surface_3` hover backing, `accent` ink while ≥1 route is live, two painted strokes (never a `+`
+  glyph). Tucked into a knob's 45° bottom-right cutout (`knob_mod_rect`), snug beside a vertical
+  fader's handle (`fader_mod_rect`), bottom-aligned beside a toggle/segmented control
+  (`mod_trigger_bottom`, `tree::Kind::ModTrigger`), or inline after a control-less target's caption
+  (`mod_chip`, `tree::Kind::ModChip`). Registers with `navigation::mark` and `dev::Kind::ModTrigger`;
+  OPEN (`Enter`), `Space` or MENU opens `selector_menu` with keyboard focus on the first source.
 
 ## Widths and sizes — [NOTES.md § Widths and sizes](NOTES.md#widths-and-sizes)
 

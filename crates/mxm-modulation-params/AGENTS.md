@@ -65,6 +65,20 @@ that this does not.
 - **Unframed, and bottom-aligned to the slider's track**, not centred on the row: the cross is
   allocated the track's `MIN_TARGET` square. Why: [NOTES.md § Why a row ends in a remove](NOTES.md#why-a-row-ends-in-a-remove-not-a-switch).
 
+## Adding modulation: tucked `+` trigger + active-only route groups (owner 2026-12-29)
+
+- **Active-only stacks** (`ui::active_stack`, `ui::active_stack_with_law`, `ui::active_stack_size`,
+  `ui::route_min_width`): an unrouted target takes zero vertical height at the bottom of its card,
+  while its card reserves `route_min_width` so adding a route never widens the card. When at least
+  one route is present, it draws `shell::group` with a title-only `<panel>` header and one bipolar
+  slider + `remove_mark` row per live route.
+- **Tucked `+` triggers** (`ui::trigger_on_knob`, `ui::trigger_on_fader`, `ui::trigger_at_bottom`,
+  `ui::chip`): place `mxm_ui::control::mod_trigger` / `mod_chip` on each modulatable control (or a
+  compact wrap strip for control-less targets). Wrapped in `mxm_ui::navigation::at` while at least
+  one source remains unrouted; disabled once every source is connected.
+- Legacy `ui::stack` / `ui::stack_size` (permanent unrouted `‹ modulate ›` line) remain while
+  plugins roll out to `active_stack` + tucked triggers.
+
 ## The target's line titles the box, and each row names its source
 
 The owner's rules ([NOTES.md § The box title and the row names](NOTES.md#the-box-title-and-the-row-names-in-full)):

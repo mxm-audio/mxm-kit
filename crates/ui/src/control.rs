@@ -2318,7 +2318,7 @@ fn selector_menu(
                 }
                 // Scroll targets are set in here, never after: one set once this `ScrollArea`
                 // has ended is taken by whichever encloses the selector, and scrolls the page.
-                if opening && index == selected {
+                if opening && (index == selected || (first && selected >= options.len())) {
                     row.scroll_to_me(Some(egui::Align::Center));
                     if memory.from_keys && options.len() <= SEARCH_ABOVE {
                         row.request_focus();
@@ -3243,6 +3243,273 @@ pub fn remove_mark(
     let response = response.on_hover_text(format!("{label}\n{description}"));
     response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label));
     clicked
+}
+
+/// The width and height of the tucked bare `+` modulation trigger beside a parameter control.
+pub const MOD_TRIGGER_SIZE: f32 = 12.0;
+
+/// The tucked gap between a control (or control-less target label) and its bare `+` trigger.
+pub const MOD_TRIGGER_GAP: f32 = 1.0;
+
+/// A tucked bare `+` modulation trigger: unframed at rest (matching [`remove_mark`]), taking a
+/// subtle `surface_3` backing on hover, and `accent` ink when at least one route is already live
+/// on `target`. Clicking it — or pressing MENU / OPEN while the keyboard cursor is on it — opens
+/// the shared [`selector_menu`] over `sources` and returns the chosen index.
+#[allow(clippy::too_many_arguments)]
+pub fn mod_trigger(
+    ui: &mut Ui,
+    tokens: &Tokens,
+    target: &str,
+    sources: &[&str],
+    active: usize,
+    disabled_reason: Option<&str>,
+) -> Option<usize> {
+    let enabled = ui.is_enabled() && !sources.is_empty();
+    let (rect, response) = ui.allocate_exact_size(
+        Vec2::splat(MOD_TRIGGER_SIZE),
+        if enabled {
+            Sense::click()
+        } else {
+            Sense::hover()
+        },
+    );
+
+    let mut chosen = None;
+    let menu_memory = response.id.with("mxm-mod-trigger-menu");
+    let open = if enabled {
+        let config = egui::containers::menu::MenuConfig::find(ui);
+        let anchor = response.rect;
+        let key_click = response.clicked()
+            && ui.input(|i| i.key_pressed(Key::Enter) || i.key_pressed(Key::Space));
+        let open_explicit = crate::reach::menu_asked(&response)
+            || (!response.clicked()
+                && crate::navigation::keyboard_target(ui)
+                && ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter)));
+        if open_explicit {
+            egui::Popup::open_id(ui.ctx(), egui::Popup::default_response_id(&response));
+        }
+        if open_explicit || key_click {
+            ui.data_mut(|d| {
+                let mut memory = d.get_temp::<SelectorMenu>(menu_memory).unwrap_or_default();
+                memory.from_keys = true;
+                d.insert_temp(menu_memory, memory);
+            });
+        }
+        let shown = egui::Popup::menu(&response)
+            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+            .style(config.style.clone())
+            .info(
+                egui::UiStackInfo::new(egui::UiKind::Menu)
+                    .with_tag_value(egui::containers::menu::MenuConfig::MENU_CONFIG_TAG, config),
+            )
+            .show(|ui| {
+                selector_menu(
+                    ui,
+                    tokens,
+                    anchor,
+                    menu_memory,
+                    None,
+                    &format!("Modulate {target}"),
+                    sources,
+                    usize::MAX,
+                    None,
+                )
+            });
+        match &shown {
+            Some(inner) => {
+                if let Some(index) = inner.inner {
+                    chosen = Some(index);
+                }
+                true
+            }
+            None => {
+                ui.data_mut(|d| {
+                    let mut memory = d.get_temp::<SelectorMenu>(menu_memory).unwrap_or_default();
+                    memory.frames = 0;
+                    memory.from_keys = false;
+                    d.insert_temp(menu_memory, memory);
+                });
+                false
+            }
+        }
+    } else {
+        false
+    };
+
+    let hovered = enabled && (response.hovered() || open);
+    let painter = ui.painter();
+    if hovered {
+        painter.rect_filled(rect, 3.0, tokens.surface_3);
+    }
+    let ink = if !enabled {
+        tokens.text_disabled
+    } else if active > 0 {
+        if hovered {
+            tokens.accent_hover
+        } else {
+            tokens.accent
+        }
+    } else if hovered {
+        tokens.text_primary
+    } else {
+        tokens.text_secondary
+    };
+    let arm = rect.shrink(2.5);
+    let center = rect.center();
+    let stroke = Stroke::new(HAIRLINE * 1.4, ink);
+    painter.line_segment(
+        [
+            Pos2::new(center.x, arm.top()),
+            Pos2::new(center.x, arm.bottom()),
+        ],
+        stroke,
+    );
+    painter.line_segment(
+        [
+            Pos2::new(arm.left(), center.y),
+            Pos2::new(arm.right(), center.y),
+        ],
+        stroke,
+    );
+
+    let accessible = format!("Add modulation to {target}");
+    crate::navigation::mark(ui, &response, rect);
+    crate::dev::note_choice(
+        ui,
+        crate::dev::Kind::ModTrigger,
+        &accessible,
+        sources,
+        usize::MAX,
+    );
+    if response.has_focus() {
+        focus_ring(ui, tokens, rect);
+    }
+
+    let tip = if !enabled {
+        format!(
+            "{target}\n{}",
+            disabled_reason.unwrap_or("Every modulation source is already connected.")
+        )
+    } else if active > 0 {
+        format!("Modulate {target} ({active} active)\nAdd another modulation source.")
+    } else {
+        format!("Modulate {target}\nAdd a modulation source.")
+    };
+    let response = response.on_hover_text(tip);
+    response
+        .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, &accessible));
+    chosen
+}
+
+/// Places [`mod_trigger`] at an explicit `rect` — tucked into the bottom-right corner of a knob or
+/// vertical fader without widening or growing its layout cell.
+#[allow(clippy::too_many_arguments)]
+pub fn mod_trigger_in(
+    ui: &mut Ui,
+    tokens: &Tokens,
+    rect: Rect,
+    target: &str,
+    sources: &[&str],
+    active: usize,
+    disabled_reason: Option<&str>,
+) -> Option<usize> {
+    ui.scope_builder(
+        egui::UiBuilder::new()
+            .max_rect(rect)
+            .layout(egui::Layout::top_down(egui::Align::Min)),
+        |ui| mod_trigger(ui, tokens, target, sources, active, disabled_reason),
+    )
+    .inner
+}
+
+/// Places [`mod_trigger`] bottom-aligned inside `rect`, for a `Kind::ModTrigger` leaf standing in
+/// a row beside a toggle, segmented control or horizontal slider.
+#[allow(clippy::too_many_arguments)]
+pub fn mod_trigger_bottom(
+    ui: &mut Ui,
+    tokens: &Tokens,
+    rect: Rect,
+    target: &str,
+    sources: &[&str],
+    active: usize,
+    disabled_reason: Option<&str>,
+) -> Option<usize> {
+    let at = Rect::from_min_size(
+        Pos2::new(
+            rect.left(),
+            (rect.bottom() - MOD_TRIGGER_SIZE).max(rect.top()),
+        ),
+        Vec2::splat(MOD_TRIGGER_SIZE),
+    );
+    mod_trigger_in(ui, tokens, at, target, sources, active, disabled_reason)
+}
+
+/// Where the tucked `+` trigger sits inside a knob leaf's `rect`: nested into the 45° bottom-right
+/// cutout of the 270° arc, clamped inside `knob_rect` so it never strays or overpaints.
+#[must_use]
+pub fn knob_mod_rect(ui: &Ui, knob_rect: Rect, size: Size) -> Rect {
+    let band_top = knob_rect.top() + name_box_height(ui) + SPACE_2;
+    let band_bottom = band_top + size.diameter().max(MIN_TARGET);
+    let left = (knob_rect.center().x + 10.0)
+        .min(knob_rect.right() - MOD_TRIGGER_SIZE)
+        .max(knob_rect.left());
+    let top = (band_bottom - MOD_TRIGGER_SIZE + 2.0)
+        .min(knob_rect.bottom() - MOD_TRIGGER_SIZE)
+        .max(knob_rect.top());
+    Rect::from_min_size(Pos2::new(left, top), Vec2::splat(MOD_TRIGGER_SIZE))
+}
+
+/// Where the tucked `+` trigger sits inside a vertical fader leaf's `rect`: snug to the right of
+/// the handle at the foot of the track, clamped inside `fader_rect`.
+#[must_use]
+pub fn fader_mod_rect(ui: &Ui, fader_rect: Rect) -> Rect {
+    let label_height = name_box_height(ui);
+    let value_height = ui.text_style_height(&value_style(ui.style()));
+    let track_height =
+        (fader_rect.height() - label_height - value_height - SPACE_2 * 2.0).max(MIN_TARGET);
+    let track_bottom = fader_rect.top() + label_height + SPACE_2 + track_height;
+    let left = (fader_rect.center().x + 7.0)
+        .min(fader_rect.right() - MOD_TRIGGER_SIZE)
+        .max(fader_rect.left());
+    let top = (track_bottom - MOD_TRIGGER_SIZE + 1.0)
+        .min(fader_rect.bottom() - MOD_TRIGGER_SIZE)
+        .max(fader_rect.top());
+    Rect::from_min_size(Pos2::new(left, top), Vec2::splat(MOD_TRIGGER_SIZE))
+}
+
+/// A compact inline trigger for a modulation target that has no dedicated parameter control on its
+/// card (such as an envelope's *Time*, *Trigger* or *Follow*, or a voice's *Amplitude* or *Pan*).
+/// Paints `panel` in caption style immediately followed by [`mod_trigger`].
+#[allow(clippy::too_many_arguments)]
+pub fn mod_chip(
+    ui: &mut Ui,
+    tokens: &Tokens,
+    panel: &str,
+    target: &str,
+    sources: &[&str],
+    active: usize,
+    disabled_reason: Option<&str>,
+) -> Option<usize> {
+    let size = mod_chip_size(ui, panel);
+    ui.allocate_ui_with_layout(
+        size,
+        egui::Layout::left_to_right(egui::Align::Center),
+        |ui| {
+            ui.spacing_mut().item_spacing.x = MOD_TRIGGER_GAP;
+            let colour = if active > 0 {
+                tokens.text_primary
+            } else {
+                tokens.text_secondary
+            };
+            ui.label(
+                egui::RichText::new(panel)
+                    .text_style(crate::typography::caption_style(ui.style()))
+                    .color(colour),
+            );
+            mod_trigger(ui, tokens, target, sources, active, disabled_reason)
+        },
+    )
+    .inner
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -4335,6 +4602,14 @@ pub fn slider_vertical_size(ui: &Ui, label: &str, widest: &str, height: f32) -> 
 #[must_use]
 pub fn remove_mark_size(size: f32) -> Vec2 {
     Vec2::splat(size)
+}
+
+/// A [`mod_chip`]'s size: its caption label, [`MOD_TRIGGER_GAP`], and the [`MOD_TRIGGER_SIZE`]
+/// trigger, in a [`MIN_TARGET`]-tall row.
+#[must_use]
+pub fn mod_chip_size(ui: &Ui, panel: &str) -> Vec2 {
+    let label = text_width(ui, panel, crate::typography::caption_style(ui.style()));
+    Vec2::new(label + MOD_TRIGGER_GAP + MOD_TRIGGER_SIZE, MIN_TARGET)
 }
 
 // Plain egui widgets, as fx-convolution and fx-curve use them unwrapped. They stay egui's own —
@@ -8022,5 +8297,342 @@ mod tests {
             Some(0.5),
             "BACK put back the value the drag began at"
         );
+    }
+
+    #[test]
+    fn mod_trigger_tucked_rects_stay_inside_their_controls() {
+        let ctx = egui::Context::default();
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let knob_size = knob_size(ui, "Brightness", "100%", Size::Standard, 0.0);
+            let knob_rect = Rect::from_min_size(Pos2::new(20.0, 20.0), knob_size);
+            let tucked = knob_mod_rect(ui, knob_rect, Size::Standard);
+            assert!(
+                knob_rect.contains_rect(tucked),
+                "tucked knob trigger {tucked:?} escaped knob rect {knob_rect:?}"
+            );
+            assert_eq!(tucked.size(), Vec2::splat(MOD_TRIGGER_SIZE));
+
+            let fader_size = slider_vertical_size(ui, "A", "100.0 ms", FADER_HEIGHT);
+            let fader_rect = Rect::from_min_size(Pos2::new(120.0, 20.0), fader_size);
+            let tucked_fader = fader_mod_rect(ui, fader_rect);
+            assert!(
+                fader_rect.contains_rect(tucked_fader),
+                "tucked fader trigger {tucked_fader:?} escaped fader rect {fader_rect:?}"
+            );
+            assert_eq!(tucked_fader.size(), Vec2::splat(MOD_TRIGGER_SIZE));
+        });
+        out.textures_delta.clear();
+    }
+
+    #[test]
+    fn mod_trigger_opens_menu_and_picks_a_source() {
+        let ctx = egui::Context::default();
+        let mut rect = Rect::NOTHING;
+        let mut chosen = None;
+        let sources = ["LFO 1", "Env 1", "Velocity"];
+
+        let run = |events: Vec<egui::Event>, rect: &mut Rect, chosen: &mut Option<usize>| {
+            let input = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(400.0, 300.0))),
+                events,
+                ..Default::default()
+            };
+            let mut out = ctx.run_ui(input, |ui| {
+                let r = ui.scope(|ui| {
+                    if let Some(idx) =
+                        mod_trigger(ui, &crate::theme::DARK, "Cutoff", &sources, 0, None)
+                    {
+                        *chosen = Some(idx);
+                    }
+                });
+                *rect = r.response.rect;
+            });
+            out.textures_delta.clear();
+        };
+
+        // Prime layout.
+        run(Vec::new(), &mut rect, &mut chosen);
+        // Click the + trigger to open its popup.
+        let pos = rect.center();
+        run(
+            vec![
+                egui::Event::PointerMoved(pos),
+                egui::Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Primary,
+                    pressed: true,
+                    modifiers: Modifiers::NONE,
+                },
+                egui::Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Primary,
+                    pressed: false,
+                    modifiers: Modifiers::NONE,
+                },
+            ],
+            &mut rect,
+            &mut chosen,
+        );
+        // Let popup lay out and assert it is open.
+        run(Vec::new(), &mut rect, &mut chosen);
+        assert!(
+            egui::Popup::is_any_open(&ctx),
+            "clicking + opened the modulation source menu"
+        );
+        assert_eq!(chosen, None);
+    }
+
+    #[test]
+    fn tucked_trigger_click_opens_menu_without_moving_its_knob() {
+        let ctx = egui::Context::default();
+        let mut value = 0.5_f64;
+        let mut entry = None;
+        let sources = ["LFO 1", "Env 1"];
+
+        let run = |events: Vec<egui::Event>, value: &mut f64, entry: &mut Option<String>| -> Rect {
+            let mut trigger_rect = Rect::NOTHING;
+            let input = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(400.0, 300.0))),
+                events,
+                ..Default::default()
+            };
+            let mut out = ctx.run_ui(input, |ui| {
+                let size = knob_size(ui, "Cutoff", "100%", Size::Standard, 0.0);
+                let knob_rect = Rect::from_min_size(Pos2::new(20.0, 20.0), size);
+                let _ = ui.scope_builder(egui::UiBuilder::new().max_rect(knob_rect), |ui| {
+                    let view = ParamView::new("Cutoff", "50%", "Filter cutoff.");
+                    knob(
+                        ui,
+                        &crate::theme::DARK,
+                        &view,
+                        value,
+                        Size::Standard,
+                        knob_rect.width(),
+                        entry,
+                        Wheel::Off,
+                    );
+                });
+                trigger_rect = knob_mod_rect(ui, knob_rect, Size::Standard);
+                let _ = mod_trigger_in(
+                    ui,
+                    &crate::theme::DARK,
+                    trigger_rect,
+                    "Cutoff",
+                    &sources,
+                    0,
+                    None,
+                );
+            });
+            out.textures_delta.clear();
+            trigger_rect
+        };
+
+        let trigger_rect = run(Vec::new(), &mut value, &mut entry);
+        let pos = trigger_rect.center();
+        run(
+            vec![
+                egui::Event::PointerMoved(pos),
+                egui::Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Primary,
+                    pressed: true,
+                    modifiers: Modifiers::NONE,
+                },
+                egui::Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Primary,
+                    pressed: false,
+                    modifiers: Modifiers::NONE,
+                },
+            ],
+            &mut value,
+            &mut entry,
+        );
+        run(Vec::new(), &mut value, &mut entry);
+        assert!(egui::Popup::is_any_open(&ctx), "tucked + opened its popup");
+        assert!(
+            (value - 0.5).abs() < 1e-9,
+            "clicking tucked + left the knob value untouched"
+        );
+    }
+
+    #[test]
+    fn mod_chip_size_matches_drawn_width_and_height() {
+        let ctx = egui::Context::default();
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let stated = mod_chip_size(ui, "Trigger");
+            let drawn = ui
+                .scope(|ui| {
+                    let _ = mod_chip(
+                        ui,
+                        &crate::theme::DARK,
+                        "Trigger",
+                        "Envelope 1 trigger",
+                        &["LFO 1"],
+                        0,
+                        None,
+                    );
+                })
+                .response
+                .rect
+                .size();
+            assert!(
+                (stated.x - drawn.x).abs() <= 1.0,
+                "stated {stated:?} vs drawn {drawn:?}"
+            );
+            assert!(
+                (stated.y - drawn.y).abs() <= 1.0,
+                "stated {stated:?} vs drawn {drawn:?}"
+            );
+        });
+        out.textures_delta.clear();
+    }
+
+    #[test]
+    fn mod_trigger_works_from_the_keyboard_via_arrows_open_and_menu() {
+        let mut rig = Cursor::new();
+        let sources = ["LFO 1", "Env 1", "Velocity"];
+        let mut picked_a: Option<usize> = None;
+        let mut picked_b: Option<usize> = None;
+
+        let draw_row = |ui: &mut Ui, picked_a: &mut Option<usize>, picked_b: &mut Option<usize>| {
+            ui.horizontal(|ui| {
+                for (id, mod_id, target, picked) in [
+                    ("a", "mod_a", "Cutoff", &mut *picked_a),
+                    ("b", "mod_b", "Resonance", &mut *picked_b),
+                ] {
+                    let size = knob_size(ui, target, "100%", Size::Standard, 0.0);
+                    let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
+                    let _ = ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
+                        crate::navigation::at(ui, id, |ui| {
+                            let view = ParamView::new(target, "50%", "A parameter.");
+                            let mut val = 0.5;
+                            let mut entry = None;
+                            knob(
+                                ui,
+                                &crate::theme::DARK,
+                                &view,
+                                &mut val,
+                                Size::Standard,
+                                rect.width(),
+                                &mut entry,
+                                Wheel::Off,
+                            );
+                        });
+                    });
+                    let tucked = knob_mod_rect(ui, rect, Size::Standard);
+                    let chosen = crate::navigation::at(ui, mod_id, |ui| {
+                        mod_trigger_in(ui, &crate::theme::DARK, tucked, target, &sources, 0, None)
+                    });
+                    if chosen.is_some() {
+                        *picked = chosen;
+                    }
+                }
+            });
+        };
+
+        let key = |k: Key| {
+            vec![
+                egui::Event::Key {
+                    key: k,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: Modifiers::NONE,
+                },
+                egui::Event::Key {
+                    key: k,
+                    physical_key: None,
+                    pressed: false,
+                    repeat: false,
+                    modifiers: Modifiers::NONE,
+                },
+            ]
+        };
+
+        for _ in 0..3 {
+            rig.frame(Vec::new(), |ui| draw_row(ui, &mut picked_a, &mut picked_b));
+        }
+
+        // Arrow navigation walks knob -> its tucked + -> next knob -> next tucked +, and back.
+        rig.frame(key(Key::ArrowRight), |ui| {
+            draw_row(ui, &mut picked_a, &mut picked_b);
+        });
+        assert_eq!(rig.nav.cursor().key.as_deref(), Some("mod_a"));
+        rig.frame(key(Key::ArrowRight), |ui| {
+            draw_row(ui, &mut picked_a, &mut picked_b);
+        });
+        assert_eq!(rig.nav.cursor().key.as_deref(), Some("b"));
+        rig.frame(key(Key::ArrowRight), |ui| {
+            draw_row(ui, &mut picked_a, &mut picked_b);
+        });
+        assert_eq!(rig.nav.cursor().key.as_deref(), Some("mod_b"));
+        rig.frame(key(Key::ArrowLeft), |ui| {
+            draw_row(ui, &mut picked_a, &mut picked_b);
+        });
+        assert_eq!(rig.nav.cursor().key.as_deref(), Some("b"));
+        rig.frame(key(Key::ArrowLeft), |ui| {
+            draw_row(ui, &mut picked_a, &mut picked_b);
+        });
+        assert_eq!(rig.nav.cursor().key.as_deref(), Some("mod_a"));
+
+        // OPEN (Enter) on mod_a opens the source menu, Down moves to second source, Enter picks it.
+        rig.frame(key(Key::Enter), |ui| {
+            draw_row(ui, &mut picked_a, &mut picked_b);
+        });
+        for _ in 0..2 {
+            rig.frame(Vec::new(), |ui| draw_row(ui, &mut picked_a, &mut picked_b));
+        }
+        assert!(
+            egui::Popup::is_any_open(&rig.ctx),
+            "Enter opened mod_a menu"
+        );
+        rig.frame(key(Key::ArrowDown), |ui| {
+            draw_row(ui, &mut picked_a, &mut picked_b);
+        });
+        rig.frame(Vec::new(), |ui| draw_row(ui, &mut picked_a, &mut picked_b));
+        rig.frame(key(Key::Enter), |ui| {
+            draw_row(ui, &mut picked_a, &mut picked_b);
+        });
+        rig.frame(Vec::new(), |ui| draw_row(ui, &mut picked_a, &mut picked_b));
+        assert_eq!(picked_a, Some(1), "Enter + Down + Enter chose Env 1");
+
+        // Move to mod_b and open with MENU, then Escape cancels without selecting.
+        rig.frame(key(Key::ArrowRight), |ui| {
+            draw_row(ui, &mut picked_a, &mut picked_b);
+        });
+        rig.frame(key(Key::ArrowRight), |ui| {
+            draw_row(ui, &mut picked_a, &mut picked_b);
+        });
+        assert_eq!(rig.nav.cursor().key.as_deref(), Some("mod_b"));
+        let menu_key =
+            crate::navigation::default_key(mxm_keys::Job::Action(mxm_keys::Action::Menu))
+                .expect("default keymap binds MENU");
+        rig.frame(key(menu_key), |ui| {
+            draw_row(ui, &mut picked_a, &mut picked_b);
+        });
+        for _ in 0..2 {
+            rig.frame(Vec::new(), |ui| draw_row(ui, &mut picked_a, &mut picked_b));
+        }
+        assert!(egui::Popup::is_any_open(&rig.ctx), "MENU opened mod_b menu");
+        rig.frame(key(Key::Escape), |ui| {
+            draw_row(ui, &mut picked_a, &mut picked_b);
+        });
+        rig.frame(Vec::new(), |ui| draw_row(ui, &mut picked_a, &mut picked_b));
+        assert!(!egui::Popup::is_any_open(&rig.ctx), "Escape closed menu");
+        assert_eq!(picked_b, None, "Escape left mod_b unchanged");
+
+        // Open mod_b again with MENU and press Enter directly to choose the first source (LFO 1).
+        rig.frame(key(menu_key), |ui| {
+            draw_row(ui, &mut picked_a, &mut picked_b);
+        });
+        for _ in 0..2 {
+            rig.frame(Vec::new(), |ui| draw_row(ui, &mut picked_a, &mut picked_b));
+        }
+        rig.frame(key(Key::Enter), |ui| {
+            draw_row(ui, &mut picked_a, &mut picked_b);
+        });
+        rig.frame(Vec::new(), |ui| draw_row(ui, &mut picked_a, &mut picked_b));
+        assert_eq!(picked_b, Some(0), "MENU + Enter chose the first source");
     }
 }

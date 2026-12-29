@@ -163,6 +163,11 @@ pub enum Kind {
     },
     /// [`control::remove_mark`], its square allocated whether shown or not.
     RemoveMark { size: f32 },
+    /// [`control::mod_trigger`], tucked beside a toggle, segmented control or slider and
+    /// stretched to the row's height so it aligns onto its control's bottom edge.
+    ModTrigger,
+    /// [`control::mod_chip`], a compact inline trigger for a target without its own control.
+    ModChip { label: String },
     /// Text.
     Text {
         text: String,
@@ -619,6 +624,8 @@ impl Kind {
                 control::egui_slider_size(ui, widest, label.as_deref()).x
             }
             Self::RemoveMark { size } => *size,
+            Self::ModTrigger => control::MOD_TRIGGER_SIZE,
+            Self::ModChip { label } => control::mod_chip_size(ui, label).x,
             Self::Text { text, font, flow } => match flow {
                 Flow::Wrap => text
                     .split_whitespace()
@@ -669,6 +676,10 @@ impl Kind {
                 control::egui_slider_size(ui, widest, label.as_deref()).y
             }
             Self::RemoveMark { size } => *size,
+            Self::ModTrigger => row.map_or(control::MOD_TRIGGER_SIZE, |r| {
+                r.max(control::MOD_TRIGGER_SIZE)
+            }),
+            Self::ModChip { label } => control::mod_chip_size(ui, label).y,
             Self::Text { text, font, flow } => match flow {
                 Flow::Wrap => galley(ui, text, *font, width).y,
                 Flow::Line | Flow::Truncate => line(ui, text, *font).y,
@@ -684,10 +695,11 @@ impl Kind {
     fn stretches_to_row(&self) -> bool {
         matches!(
             self,
-            Self::Custom {
-                height: Height::Row(_),
-                ..
-            }
+            Self::ModTrigger
+                | Self::Custom {
+                    height: Height::Row(_),
+                    ..
+                }
         )
     }
 }

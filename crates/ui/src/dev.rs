@@ -62,6 +62,8 @@ pub enum Kind {
     Toggle,
     /// `control::remove_mark`: a click removes what it names.
     Remove,
+    /// `control::mod_trigger`: a click opens the target's modulation sources.
+    ModTrigger,
     /// The editor's own widget, a graph of points or a canvas (`navigation::surface`).
     Surface,
     /// A control a plugin draws itself.
@@ -80,6 +82,7 @@ impl Kind {
             Self::Selector => "selector",
             Self::Toggle => "toggle",
             Self::Remove => "remove",
+            Self::ModTrigger => "mod-trigger",
             Self::Surface => "surface",
             Self::Other => "other",
         }
