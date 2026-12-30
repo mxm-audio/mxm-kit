@@ -156,6 +156,31 @@ impl State {
         }
     }
 
+    /// **The cursor follows what the editor moved**: an item MOVE took to another place (a pad's
+    /// sound to another cell, say) takes the cursor to `key`, a stop of the card it is on, in the
+    /// frame the move ended. Called, as [`State::hand_back`] is, after [`paged`] or
+    /// [`paged_with_bar`] and before the cards draw. A key the card did not draw last frame
+    /// leaves the cursor where it is.
+    pub fn go_to(&mut self, ctx: &egui::Context, key: &str) {
+        let Some(card) = self.cursor.card else {
+            return;
+        };
+        if self.bar.is_some() {
+            return;
+        }
+        let spots = spots(ctx);
+        let Some(spot) = spots
+            .iter()
+            .find(|spot| spot.card == card && spot.key == key)
+        else {
+            return;
+        };
+        self.settle(spot);
+        self.moved = true;
+        focus(ctx, self, &spots);
+        publish_target(ctx, self);
+    }
+
     fn settle(&mut self, spot: &Spot) {
         self.settle_cell(spot, 0);
     }
@@ -1984,6 +2009,32 @@ mod tests {
         );
         state.hand_back(&ctx, Direction::Right);
         assert_eq!(state.parameter(), Some("gain"), "nothing further that way");
+    }
+
+    /// **The cursor follows an item the editor moved**, to a stop of its card drawn last frame,
+    /// and stays put for a key the card did not draw.
+    #[test]
+    fn the_cursor_goes_to_where_the_editor_moved_an_item() {
+        let ctx = egui::Context::default();
+        let mut one = spot(1, "pad 1", 0.0, 0.0);
+        one.value = false;
+        one.item = true;
+        let mut two = spot(1, "pad 2", 100.0, 0.0);
+        two.value = false;
+        two.item = true;
+        let spots = vec![one, two];
+        let mut state = State::default();
+        state.settle(&spots[0]);
+        frame(&ctx, &mut state, &spots, egui::RawInput::default());
+        state.go_to(&ctx, "pad 2");
+        assert_eq!(state.parameter(), Some("pad 2"));
+        assert_eq!(
+            ctx.data(|d| d.get_temp::<(u64, String)>(target_id())),
+            Some((1, "pad 2".to_owned())),
+            "the target moves in the same frame"
+        );
+        state.go_to(&ctx, "pad 9");
+        assert_eq!(state.parameter(), Some("pad 2"), "a stop not drawn");
     }
 
     fn press(key: Key, modifiers: egui::Modifiers) -> egui::RawInput {
