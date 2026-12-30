@@ -493,7 +493,12 @@ fn draw(
                     )
                 });
                 if item {
-                    mxm_ui::navigation::item(ui, &response, rect);
+                    // The item's stop is the cell under its top row: a stop over the whole cell
+                    // would hold the name, Mute and Solo inside it, its centre level with theirs,
+                    // and the arrows, which go by centres, would step over it to the next row.
+                    let under =
+                        Rect::from_min_max(pos2(rect.left(), places.name.bottom()), rect.max);
+                    mxm_ui::navigation::item(ui, &response, under);
                 } else {
                     mxm_ui::navigation::mark(ui, &response, rect);
                 }
@@ -639,8 +644,9 @@ mod tests {
         fn set_state(&self, _: nice_plug::prelude::PluginState) {}
     }
 
-    /// **A cell drawn by `show_item` is an item of the cursor and senses drags**, and gives its
-    /// response back; one drawn by `show` stays a marked control that senses clicks alone.
+    /// **A cell drawn by `show_item` is an item of the cursor and senses drags**, its stop under
+    /// the cell's top row, and gives its response back; one drawn by `show` stays a marked control
+    /// that senses clicks alone.
     #[test]
     fn an_item_cell_is_an_item_of_the_cursor_and_senses_drags() {
         for item in [false, true] {
@@ -724,6 +730,12 @@ mod tests {
             assert_eq!(wave.value, !item, "item {item}");
             if item {
                 assert!(sensed.is_some_and(|sense| sense.senses_drag()));
+                // Its stop lies under the name, Mute and Solo, so an arrow reaches it from them.
+                let others: Vec<_> = spots.iter().filter(|spot| spot.key != "wave 1").collect();
+                assert!(others.len() >= 3, "{others:?}");
+                for other in others {
+                    assert!(wave.rect.top() >= other.rect.bottom() - 0.5, "{other:?}");
+                }
             }
         }
     }
