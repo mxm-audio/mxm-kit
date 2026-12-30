@@ -40,7 +40,8 @@ Owns `src/` and `Cargo.toml`:
 editor's layout: those stay with each instrument, and enter through the four traits (the cell's
 strike through `kit::Traces::get`'s closure, its selector through `kit::show`'s). `kit::show_item`
 draws the same cell as an item stop of the cursor that senses drags and gives its response back,
-for an editor that drags sounds between cells (MXM Pad Sampler); the drum plugins use `kit::show`.
+for an editor that drags sounds between cells (MXM Pad Sampler); its stop is the cell under its
+top row, so the name, Mute and Solo stay stops of their own. The drum plugins use `kit::show`.
 
 # Local Contracts
 

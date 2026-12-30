@@ -969,7 +969,17 @@ the cursor that the language operates directly (`navigation::surface`, `mxm-fx-e
 which MOVE then moves on its own; MOVE + arrows move the item; EXTENT + ← → make it narrower or
 wider; DUPLICATE + arrows carry a copy where they go; ADD makes one and REMOVE (Shift + ADD) takes it
 away; OUT keeps the gesture as one undo step and BACK reverts it. VIEW + arrows leave it as they
-leave any card, and the sheet names these keys where such a view is drawn.
+leave any card, and the sheet names these keys where such a view is drawn. **An arrow such a view
+has no use for** (← on its first item) is handed back, and the cursor steps off it that way
+(`State::hand_back`).
+
+**An editor's items** — a list's rows, a kit's cells holding sounds — join as item stops
+(`navigation::item`). The plain arrows walk on and off them as on any control; MENU opens the
+item's menu; OPEN, ADD, DELETE, MOVE's and DUPLICATE's steps, OUT and BACK go to the editor, never
+typing or resetting a value. An item's stop MUST NOT hold another stop inside it, as the arrows go
+by centres. When MOVE takes an item to another place, the cursor MUST go with it
+(`State::go_to`). F1's sheet names what each job does on them, in the editor's own words
+(`navigation::own_keys`).
 
 The cursor's own state — selected card and selected parameter — MUST be visible, MUST NOT rely on
 hue alone, and MUST NOT occupy layout space, so arriving on a control cannot move anything. That

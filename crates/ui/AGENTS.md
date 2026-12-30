@@ -215,7 +215,10 @@ Does **not** own labels, parameter bindings, or data. Plugins and the player sup
   sound): the plain arrows walk on and off it, MENU opens its context menu, and every other action
   and verb (OPEN, ADD, DELETE, MOVE's and DUPLICATE's steps, OUT, BACK) goes to the editor
   (`navigation::item_outputs`), never typing or resetting a value. **F1's sheet takes an editor's
-  own lines** for them (`navigation::own_keys`), in place of *On the editor's own view*.
+  own lines** for them (`navigation::own_keys`), in place of *On the editor's own view*. **An
+  item's stop holds no other stop**, as the arrows go by centres. **When MOVE takes an item to
+  another place, the cursor goes with it** (`State::go_to`, after the paging, before the cards
+  draw), to a stop its card drew.
 - `navigation::stop` on a cardless surface. The cursor is painted, never laid out; concealed on a
   pointer press, revealed by the language's keys; the gate lives in `outline` and
   `control::focus_ring` (only where a cursor runs), never at call sites.
