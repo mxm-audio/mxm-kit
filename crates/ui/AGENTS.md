@@ -209,6 +209,13 @@ Does **not** own labels, parameter bindings, or data. Plugins and the player sup
 - **An editor's own widget joins as a surface** (`navigation::surface`): while the cursor is on it
   every output but VIEW and `Begin` goes to the editor (`navigation::surface_outputs`), an inert
   frame's `Finish` too; F1's sheet names its jobs ([NOTES.md § A surface](NOTES.md#a-surface)).
+  **An arrow it has no use for is handed back** (`State::hand_back`, after the paging, before the
+  cards draw), and the cursor steps off that way in the same frame.
+- **An editor's item joins as an item stop** (`navigation::item`: a list row, a cell holding a
+  sound): the plain arrows walk on and off it, MENU opens its context menu, and every other action
+  and verb (OPEN, ADD, DELETE, MOVE's and DUPLICATE's steps, OUT, BACK) goes to the editor
+  (`navigation::item_outputs`), never typing or resetting a value. **F1's sheet takes an editor's
+  own lines** for them (`navigation::own_keys`), in place of *On the editor's own view*.
 - `navigation::stop` on a cardless surface. The cursor is painted, never laid out; concealed on a
   pointer press, revealed by the language's keys; the gate lives in `outline` and
   `control::focus_ring` (only where a cursor runs), never at call sites.

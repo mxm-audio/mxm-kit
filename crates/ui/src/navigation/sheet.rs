@@ -5,10 +5,14 @@
 //! Only the jobs an editor has are named. MOVE, EXTENT, SELECT, ADD and the rest are newDAWn's, and
 //! a key the editor does nothing with stays blank rather than promising something; an editor with
 //! its own widget for the language to operate ([`super::surface`]) answers MOVE, EXTENT, DUPLICATE,
-//! ADD and REMOVE too, and its sheet names them.
+//! ADD and REMOVE too, and its sheet names them. **An editor that gives its own lines**
+//! ([`super::own_keys`]) has them shown in place of the general *On the editor's own view*, and
+//! the jobs they name on the keyboard.
 
 use egui::{Context, Key as E, RichText, Ui};
 use mxm_keys::{Action, Job, Key, Keymap, Modifier, Step, Verb};
+
+use super::{KeyName, OwnLine};
 
 /// The sheet's content, built from a keymap: what the window shows, and what a test reads.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -17,7 +21,7 @@ pub(crate) struct Sheet {
     /// The left hand's keys, row by row, with the job each does in an editor ("" for none).
     pub cluster: Vec<Vec<(String, String)>>,
     /// A title, then a key and what it does on each line.
-    pub sections: Vec<(&'static str, Vec<(String, &'static str)>)>,
+    pub sections: Vec<(String, Vec<(String, String)>)>,
     /// How far one press goes: the step's key, its name, then for a value and for a pitch.
     pub steps: Vec<(String, &'static str, &'static str, &'static str)>,
 }
@@ -68,9 +72,22 @@ fn job_key(keymap: &Keymap, job: Job) -> String {
     }
 }
 
+/// The jobs an editor's own lines name.
+fn own_jobs(own: &[(String, Vec<OwnLine>)]) -> Vec<Job> {
+    own.iter()
+        .flat_map(|(_, lines)| lines)
+        .flat_map(|line| &line.keys)
+        .filter_map(|key| match key {
+            KeyName::Job(job) => Some(*job),
+            KeyName::Text(_) => None,
+        })
+        .collect()
+}
+
 /// Every key an editor answers to, from `keymap`; `surface` when it has its own widget for the
-/// language to operate.
-pub(crate) fn sheet(keymap: &Keymap, surface: bool) -> Sheet {
+/// language to operate, and `own` the lines it gives for its own stops.
+pub(crate) fn sheet(keymap: &Keymap, surface: bool, own: &[(String, Vec<OwnLine>)]) -> Sheet {
+    let jobs = own_jobs(own);
     const ROWS: [&[Key]; 3] = [
         &[Key::Tab, Key::Q, Key::W, Key::E, Key::R],
         &[Key::CapsLock, Key::A, Key::S, Key::D, Key::F],
@@ -83,7 +100,7 @@ pub(crate) fn sheet(keymap: &Keymap, surface: bool) -> Sheet {
                 .map(|&key| {
                     let job = keymap
                         .job(key)
-                        .filter(|&job| editor_has(job, surface))
+                        .filter(|&job| editor_has(job, surface) || jobs.contains(&job))
                         .map(|job| job.name().to_uppercase())
                         .unwrap_or_default();
                     (label(key), job)
@@ -99,7 +116,7 @@ pub(crate) fn sheet(keymap: &Keymap, surface: bool) -> Sheet {
         key(Job::Step(Step::Fine)),
         key(Job::Step(Step::Micro))
     );
-    let mut sections = vec![
+    let mut fixed: Vec<(&str, Vec<(String, &str)>)> = vec![
         (
             "Moving",
             vec![
@@ -149,14 +166,14 @@ pub(crate) fn sheet(keymap: &Keymap, surface: bool) -> Sheet {
     // On Wayland the compositor decides focus, so VIEW out only asks (newDAWn's keyboard-reach
     // plan, S11): its own keys are the sure way between windows, as between any two programs.
     if cfg!(target_os = "linux") && std::env::var_os("WAYLAND_DISPLAY").is_some() {
-        sections[0].1.push((
+        fixed[0].1.push((
             "Wayland".into(),
             "the compositor's own keys move between windows; VIEW out of the window only asks",
         ));
     }
-    if surface {
+    if surface && own.is_empty() {
         let add = key(Job::Action(Action::Add));
-        sections.insert(
+        fixed.insert(
             2,
             (
                 "On the editor's own view",
@@ -180,6 +197,33 @@ pub(crate) fn sheet(keymap: &Keymap, surface: bool) -> Sheet {
                 ],
             ),
         );
+    }
+    let mut sections: Vec<(String, Vec<(String, String)>)> = fixed
+        .into_iter()
+        .map(|(title, lines)| {
+            let lines = lines
+                .into_iter()
+                .map(|(keys, does)| (keys, does.to_owned()))
+                .collect();
+            (title.to_owned(), lines)
+        })
+        .collect();
+    for (at, (title, lines)) in own.iter().enumerate() {
+        let lines = lines
+            .iter()
+            .map(|line| {
+                let keys: Vec<String> = line
+                    .keys
+                    .iter()
+                    .map(|name| match name {
+                        KeyName::Job(job) => key(*job),
+                        KeyName::Text(text) => text.clone(),
+                    })
+                    .collect();
+                (keys.join(" "), line.does.clone())
+            })
+            .collect();
+        sections.insert((2 + at).min(sections.len()), (title.clone(), lines));
     }
     let steps = vec![
         (
@@ -214,11 +258,17 @@ pub(super) fn keys(ctx: &Context, open: &mut bool) -> bool {
 }
 
 /// Draws the sheet over the editor while it is open; its close button closes it.
-pub(super) fn show(ctx: &Context, open: &mut bool, keymap: &Keymap, surface: bool) {
+pub(super) fn show(
+    ctx: &Context,
+    open: &mut bool,
+    keymap: &Keymap,
+    surface: bool,
+    own: &[(String, Vec<OwnLine>)],
+) {
     if !*open {
         return;
     }
-    let sheet = sheet(keymap, surface);
+    let sheet = sheet(keymap, surface, own);
     egui::Window::new("Keys")
         .open(open)
         .collapsible(false)
@@ -261,14 +311,14 @@ fn draw(ui: &mut Ui, sheet: &Sheet) {
     }
     ui.add_space(8.0);
     for (title, hints) in &sheet.sections {
-        ui.label(RichText::new(*title).strong());
-        egui::Grid::new(*title)
+        ui.label(RichText::new(title.as_str()).strong());
+        egui::Grid::new(title.as_str())
             .num_columns(2)
             .spacing([8.0, 2.0])
             .show(ui, |ui| {
                 for (keys, does) in hints {
                     ui.label(RichText::new(keys).monospace());
-                    ui.label(RichText::new(*does).color(dim));
+                    ui.label(RichText::new(does.as_str()).color(dim));
                     ui.end_row();
                 }
             });
@@ -301,7 +351,7 @@ mod tests {
     /// The sheet names the keys the default keymap puts each job on, and nothing an editor lacks.
     #[test]
     fn the_sheet_names_the_keymaps_keys_and_only_what_an_editor_has() {
-        let sheet = sheet(&Keymap::default(), false);
+        let sheet = sheet(&Keymap::default(), false, &[]);
         let cluster: Vec<&(String, String)> = sheet.cluster.iter().flatten().collect();
         let job_of = |key: &str| {
             cluster
@@ -327,7 +377,7 @@ mod tests {
     /// With its own widget for the language, an editor's sheet names the jobs that widget reads.
     #[test]
     fn a_surface_puts_its_jobs_on_the_sheet() {
-        let sheet = sheet(&Keymap::default(), true);
+        let sheet = sheet(&Keymap::default(), true, &[]);
         let cluster: Vec<&(String, String)> = sheet.cluster.iter().flatten().collect();
         let job_of = |key: &str| {
             cluster
@@ -347,6 +397,55 @@ mod tests {
     }
 
     /// F1 opens and closes the sheet, `Escape` closes it, and neither reaches anything else.
+    /// **An editor's own lines take the general view's place**, each key named from the keymap,
+    /// and the jobs they name show on the keyboard.
+    #[test]
+    fn an_editors_own_lines_take_the_general_views_place() {
+        let own = vec![(
+            "The sample list".to_owned(),
+            vec![
+                OwnLine {
+                    keys: vec![KeyName::Job(Job::Action(Action::Add))],
+                    does: "put what is held on the pad".to_owned(),
+                },
+                OwnLine {
+                    keys: vec![
+                        KeyName::Job(Job::Verb(Verb::Move)),
+                        KeyName::Text("← ↑ ↓ →".to_owned()),
+                    ],
+                    does: "move the pad".to_owned(),
+                },
+            ],
+        )];
+        let sheet = sheet(&Keymap::default(), true, &own);
+        let titles: Vec<&str> = sheet.sections.iter().map(|(t, _)| t.as_str()).collect();
+        assert!(titles.contains(&"The sample list"), "{titles:?}");
+        assert!(!titles.contains(&"On the editor's own view"), "{titles:?}");
+        let list = &sheet
+            .sections
+            .iter()
+            .find(|(t, _)| t == "The sample list")
+            .unwrap()
+            .1;
+        assert_eq!(
+            list[0],
+            ("V".to_owned(), "put what is held on the pad".to_owned())
+        );
+        assert_eq!(list[1].0, "A ← ↑ ↓ →");
+        let job_of = |key: &str| {
+            sheet
+                .cluster
+                .iter()
+                .flatten()
+                .find(|(k, _)| k == key)
+                .map(|(_, job)| job.clone())
+        };
+        assert_eq!(job_of("V").as_deref(), Some("ADD"));
+        assert_eq!(job_of("A").as_deref(), Some("MOVE"));
+        let plain = super::sheet(&Keymap::default(), false, &[]);
+        assert!(plain.sections.iter().all(|(t, _)| t != "The sample list"));
+    }
+
     #[test]
     fn f1_toggles_the_sheet_and_escape_closes_it() {
         let ctx = egui::Context::default();
@@ -365,7 +464,7 @@ mod tests {
         let frame = |input, open: &mut bool, spent: &mut bool| {
             let mut output = ctx.run_ui(input, |ui| {
                 *spent = keys(ui.ctx(), open);
-                show(ui.ctx(), open, &Keymap::default(), false);
+                show(ui.ctx(), open, &Keymap::default(), false, &[]);
             });
             output.textures_delta.clear();
         };

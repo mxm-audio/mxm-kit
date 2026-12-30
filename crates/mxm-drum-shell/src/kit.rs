@@ -366,6 +366,73 @@ pub fn show(
     audition: &dyn Fn(usize),
     model_selector: impl FnOnce(&mut Ui) -> bool,
 ) {
+    let _ = draw(
+        ui,
+        tokens,
+        rect,
+        slots,
+        cell,
+        selected_slot,
+        setter,
+        entries,
+        text_editing,
+        audition,
+        model_selector,
+        false,
+    );
+}
+
+/// [`show`], **the waveform an item of the cursor's** ([`mxm_ui::navigation::item`]): the plain
+/// arrows walk on and off it, and OPEN, ADD, MOVE and the rest are the editor's, read from
+/// `item_outputs` with the cursor on `wave_key`. It senses drags as well as clicks, and its
+/// response is given back so the editor can start a drag from it and light it as a drop target. A
+/// click still selects and strikes the slot; OPEN is the editor's to answer. The name box, Mute,
+/// Solo and the model selector answer as in [`show`].
+#[allow(clippy::too_many_arguments)]
+pub fn show_item(
+    ui: &mut Ui,
+    tokens: &Tokens,
+    rect: Rect,
+    slots: &impl DrumSlots,
+    cell: &Cell<'_>,
+    selected_slot: &mut usize,
+    setter: &ParamSetter<'_>,
+    entries: &mut HashMap<&'static str, Option<String>>,
+    text_editing: bool,
+    audition: &dyn Fn(usize),
+    model_selector: impl FnOnce(&mut Ui) -> bool,
+) -> egui::Response {
+    draw(
+        ui,
+        tokens,
+        rect,
+        slots,
+        cell,
+        selected_slot,
+        setter,
+        entries,
+        text_editing,
+        audition,
+        model_selector,
+        true,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw(
+    ui: &mut Ui,
+    tokens: &Tokens,
+    rect: Rect,
+    slots: &impl DrumSlots,
+    cell: &Cell<'_>,
+    selected_slot: &mut usize,
+    setter: &ParamSetter<'_>,
+    entries: &mut HashMap<&'static str, Option<String>>,
+    text_editing: bool,
+    audition: &dyn Fn(usize),
+    model_selector: impl FnOnce(&mut Ui) -> bool,
+    item: bool,
+) -> egui::Response {
     let index = cell.index;
     let selected = *selected_slot == index;
     let places = places(ui, rect);
@@ -412,7 +479,12 @@ pub fn show(
     let wave = ui
         .add_enabled_ui(!text_editing, |ui| {
             mxm_ui::navigation::at(ui, key, |ui| {
-                let response = ui.interact(rect, ui.id().with(key), egui::Sense::click());
+                let sense = if item {
+                    egui::Sense::click_and_drag()
+                } else {
+                    egui::Sense::click()
+                };
+                let response = ui.interact(rect, ui.id().with(key), sense);
                 response.widget_info(|| {
                     egui::WidgetInfo::labeled(
                         egui::WidgetType::Button,
@@ -420,7 +492,11 @@ pub fn show(
                         format!("Play {}", cell.model),
                     )
                 });
-                mxm_ui::navigation::mark(ui, &response, rect);
+                if item {
+                    mxm_ui::navigation::item(ui, &response, rect);
+                } else {
+                    mxm_ui::navigation::mark(ui, &response, rect);
+                }
                 response
             })
         })
@@ -428,7 +504,7 @@ pub fn show(
         .on_hover_text("Plays this slot's drum and selects it for editing.");
     // A click, or OPEN with the cursor on it, selects the slot and strikes it: a test of its
     // sound while editing (the owner, 2026-10-26).
-    if wave.clicked() || (!text_editing && mxm_ui::navigation::take_type(ui, key)) {
+    if wave.clicked() || (!item && !text_editing && mxm_ui::navigation::take_type(ui, key)) {
         *selected_slot = index;
         audition(index);
     }
@@ -503,6 +579,7 @@ pub fn show(
             egui::StrokeKind::Inside,
         );
     }
+    wave
 }
 
 #[cfg(test)]
@@ -534,6 +611,120 @@ mod tests {
                 );
             });
             output.textures_delta.clear();
+        }
+    }
+
+    struct Host;
+
+    impl nice_plug::context::gui::GuiContextInner for Host {
+        fn request_restart(&self) {}
+        fn plugin_api(&self) -> nice_plug::prelude::PluginApi {
+            nice_plug::prelude::PluginApi::Clap
+        }
+        unsafe fn raw_begin_set_parameter(&self, _: nice_plug::params::internals::ParamPtr) {}
+        unsafe fn raw_set_parameter_normalized(
+            &self,
+            _: nice_plug::params::internals::ParamPtr,
+            _: f32,
+        ) {
+        }
+        unsafe fn raw_end_set_parameter(&self, _: nice_plug::params::internals::ParamPtr) {}
+        fn get_state(&self) -> nice_plug::prelude::PluginState {
+            nice_plug::prelude::PluginState {
+                version: String::new(),
+                params: Default::default(),
+                fields: Default::default(),
+            }
+        }
+        fn set_state(&self, _: nice_plug::prelude::PluginState) {}
+    }
+
+    /// **A cell drawn by `show_item` is an item of the cursor and senses drags**, and gives its
+    /// response back; one drawn by `show` stays a marked control that senses clicks alone.
+    #[test]
+    fn an_item_cell_is_an_item_of_the_cursor_and_senses_drags() {
+        for item in [false, true] {
+            let ctx = egui::Context::default();
+            mxm_ui::typography::apply(&ctx);
+            let slots = crate::slot_names::tests::Slots::new();
+            let mute = BoolParam::new("Mute", false);
+            let solo = BoolParam::new("Solo", false);
+            let setter = ParamSetter::new(&Host);
+            let mut state = mxm_ui::navigation::State::default();
+            let mut sensed = None;
+            for _ in 0..2 {
+                let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                    let rect =
+                        Rect::from_min_size(pos2(10.0, 10.0), vec2(cell_width(ui), cell_height()));
+                    let _ =
+                        mxm_ui::navigation::run(ui.ctx(), &mut state, &[1], &[(1, rect)], false);
+                    let cell = Cell {
+                        index: 0,
+                        name_key: "name 1",
+                        wave_key: "wave 1",
+                        mute: Toggle {
+                            id: "mute 1",
+                            param: &mute,
+                            help: "",
+                        },
+                        solo: Toggle {
+                            id: "solo 1",
+                            param: &solo,
+                            help: "",
+                        },
+                        model: "Kick",
+                        heard: true,
+                        peak: 0.0,
+                        trace: None,
+                    };
+                    let mut selected = 0;
+                    let mut entries = HashMap::new();
+                    mxm_ui::navigation::card(ui, 1, |ui| {
+                        let args = (&mxm_ui::theme::DARK, rect, &slots, &cell);
+                        if item {
+                            let response = show_item(
+                                ui,
+                                args.0,
+                                args.1,
+                                args.2,
+                                args.3,
+                                &mut selected,
+                                &setter,
+                                &mut entries,
+                                false,
+                                &|_| {},
+                                |_| false,
+                            );
+                            sensed = Some(response.sense);
+                        } else {
+                            show(
+                                ui,
+                                args.0,
+                                args.1,
+                                args.2,
+                                args.3,
+                                &mut selected,
+                                &setter,
+                                &mut entries,
+                                false,
+                                &|_| {},
+                                |_| false,
+                            );
+                        }
+                    });
+                });
+                output.textures_delta.clear();
+            }
+            let spots = mxm_ui::navigation::spots(&ctx);
+            let wave = spots
+                .iter()
+                .find(|spot| spot.key == "wave 1")
+                .expect("drawn");
+            assert_eq!(wave.item, item, "item {item}");
+            assert_eq!(wave.value, !item, "item {item}");
+            if item {
+                assert!(sensed.is_some_and(|sense| sense.senses_drag()));
+            }
         }
     }
 

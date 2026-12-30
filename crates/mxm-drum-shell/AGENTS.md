@@ -38,7 +38,9 @@ Owns `src/` and `Cargo.toml`:
 
 **Does not own** a capture, a frozen reader, a model, a parameter or its ID, a preset, or an
 editor's layout: those stay with each instrument, and enter through the four traits (the cell's
-strike through `kit::Traces::get`'s closure, its selector through `kit::show`'s).
+strike through `kit::Traces::get`'s closure, its selector through `kit::show`'s). `kit::show_item`
+draws the same cell as an item stop of the cursor that senses drags and gives its response back,
+for an editor that drags sounds between cells (MXM Pad Sampler); the drum plugins use `kit::show`.
 
 # Local Contracts
 

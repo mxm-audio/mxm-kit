@@ -80,7 +80,7 @@ pub(super) fn to_key(key: E) -> Option<Key> {
     })
 }
 
-fn dir(direction: Direction) -> Dir {
+pub(super) fn dir(direction: Direction) -> Dir {
     match direction {
         Direction::Left => Dir::Left,
         Direction::Right => Dir::Right,
@@ -150,12 +150,19 @@ pub(super) struct Waiting {
 ///
 /// `back_spent`: this frame's BACK already cancelled a mouse drag ([`escape_is_back`] and
 /// `crate::drag::notice_escape`, before the inert return), so it does nothing else.
+/// Whether the cursor is on the editor's own widget ([`super::surface`]) or one of its items
+/// ([`super::item`]), each asked before every key.
+pub(super) struct Stops<'a> {
+    pub surface: &'a dyn Fn(&State) -> bool,
+    pub item: &'a dyn Fn(&State) -> bool,
+}
+
 pub(super) fn read(
     ctx: &Context,
     state: &mut State,
     back_spent: bool,
     on_value: &dyn Fn(&State) -> bool,
-    on_surface: &dyn Fn(&State) -> bool,
+    stops: &Stops<'_>,
     apply: &mut dyn FnMut(&mut State, Step),
 ) {
     let mut back_spent = back_spent;
@@ -230,7 +237,7 @@ pub(super) fn read(
         &mut back_spent,
         &mut keys,
         outputs,
-        on_surface,
+        stops,
         apply,
     );
     let mut keys_in = keys_in.into_iter().peekable();
@@ -241,7 +248,8 @@ pub(super) fn read(
             break;
         };
         let on = on_value(state);
-        let surface = on_surface(state);
+        // An item answers DUPLICATE as a surface does.
+        let surface = (stops.surface)(state) || (stops.item)(state);
         let engine = engine(state);
         engine.set_on_value(on);
         let mut read = Vec::new();
@@ -301,27 +309,11 @@ pub(super) fn read(
         } else {
             read.extend(engine.release(key));
         }
-        left = handle(
-            ctx,
-            state,
-            &mut back_spent,
-            &mut keys,
-            read,
-            on_surface,
-            apply,
-        );
+        left = handle(ctx, state, &mut back_spent, &mut keys, read, stops, apply);
     }
     if left.is_empty() && keys_in.peek().is_none() {
         let polled: Vec<Output> = engine(state).poll(at).into_iter().collect();
-        left = handle(
-            ctx,
-            state,
-            &mut back_spent,
-            &mut keys,
-            polled,
-            on_surface,
-            apply,
-        );
+        left = handle(ctx, state, &mut back_spent, &mut keys, polled, stops, apply);
     }
     if !spent.is_empty() {
         ctx.input_mut(|input| {
@@ -370,7 +362,7 @@ fn handle(
     back_spent: &mut bool,
     keys: &mut ValueKeys,
     outputs: Vec<Output>,
-    on_surface: &dyn Fn(&State) -> bool,
+    stops: &Stops<'_>,
     apply: &mut dyn FnMut(&mut State, Step),
 ) -> Vec<Output> {
     // Any of the language's keys reveal the cursor but BACK alone: it closes and cancels, and a
@@ -425,8 +417,21 @@ fn handle(
         }
         // On the editor's own widget the language operates it: everything but VIEW (and the dropped
         // `Begin`) is its.
-        if on_surface(state) {
+        if (stops.surface)(state) {
             super::push_surface(ctx, output);
+            continue;
+        }
+        // An item: the plain arrows walk off it, MENU opens its menu and a value's steps are
+        // nothing; the rest is the editor's.
+        if (stops.item)(state) {
+            match output {
+                Output::Navigate { direction, .. } => apply(state, Step::Any(dir(direction))),
+                Output::Action(Action::Menu) => super::open_menu(ctx, state),
+                Output::Step {
+                    verb: Verb::Value, ..
+                } => {}
+                other => super::push_item(ctx, other),
+            }
             continue;
         }
         match output {

@@ -63,6 +63,9 @@ pub struct Spot {
     /// The editor's own widget, which the keyboard language operates while the cursor is on it
     /// ([`surface`]): a graph of points, not a value.
     pub surface: bool,
+    /// One of the editor's items ([`item`]): a stop the plain arrows walk on and off, whose
+    /// actions and verbs go to the editor.
+    pub item: bool,
 }
 
 /// What the cursor is on.
@@ -134,6 +137,23 @@ impl State {
     /// The cell of the parameter the cursor is on: 0, but for a segmented control's other cells.
     pub fn cell(&self) -> usize {
         self.cell
+    }
+
+    /// **A surface hands an arrow back**: the editor's own widget had nowhere to go that way (the
+    /// first item of a row and ←, say), so the cursor steps off it as from a plain stop, in the
+    /// frame the arrow was typed. Called after [`paged`] or [`paged_with_bar`] and before the
+    /// cards draw, with the direction of the [`mxm_keys::Output::Navigate`] the surface read from
+    /// [`surface_outputs`] and did not take.
+    pub fn hand_back(&mut self, ctx: &egui::Context, direction: mxm_keys::Direction) {
+        if self.bar.is_some() {
+            return;
+        }
+        let spots = spots(ctx);
+        move_any(self, &spots, language::dir(direction));
+        if self.moved {
+            focus(ctx, self, &spots);
+            publish_target(ctx, self);
+        }
     }
 
     fn settle(&mut self, spot: &Spot) {
@@ -509,13 +529,85 @@ pub fn aside<R>(ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> R {
 /// on screen.
 pub fn mark(ui: &Ui, response: &Response, rect: Rect) {
     let pointed = response.is_pointer_button_down_on() || response.clicked();
-    register(ui, response.id, rect, pointed, true, false);
+    register(ui, response.id, rect, pointed, Kind::Value);
 }
 
 /// [`mark`], for a control a press must not select: `control::remove_mark`, whose press deletes
 /// the row it sits on, so the cursor would be left on a parameter that is gone.
 pub fn mark_unclaimed(ui: &Ui, id: Id, rect: Rect) {
-    register(ui, id, rect, false, false, false);
+    register(ui, id, rect, false, Kind::Plain);
+}
+
+/// Records one of the editor's **items** (a row of a list, a cell holding a sound) as a stop of
+/// the cursor: **the plain arrows walk on and off it** as they do a parameter's, and MENU opens
+/// the context menu its response carries, as a marked control's does. **Its actions and verbs go
+/// to the editor** ([`item_outputs`]): OPEN, ADD, REMOVE, DELETE and RIPPLE, the steps of MOVE,
+/// DUPLICATE and EXTENT, and the gesture's end (OUT, BACK), instead of typing a value, being
+/// dropped or setting a value back. A popup or a text field opening ends an armed verb on it, as
+/// on a [`surface`]. It is not a value: a step key off a verb is the language's coarse move.
+/// Inside a [`card`] or [`bar_card`] and an [`at`] scope, as a control is; a press on it moves the
+/// cursor there.
+pub fn item(ui: &Ui, response: &Response, rect: Rect) {
+    let pointed = response.is_pointer_button_down_on() || response.clicked();
+    register(ui, response.id, rect, pointed, Kind::Item);
+}
+
+fn item_id() -> Id {
+    registry_id().with("item")
+}
+
+/// What the keyboard language did this frame on the [`item`] the cursor is on, in the order
+/// pressed: the item is the one [`State::parameter`] names. Read once a frame, after [`paged`] or
+/// [`paged_with_bar`], as [`surface_outputs`] is.
+pub fn item_outputs(ctx: &egui::Context) -> Vec<mxm_keys::Output> {
+    ctx.data_mut(|d| d.remove_temp::<Vec<mxm_keys::Output>>(item_id()))
+        .unwrap_or_default()
+}
+
+fn push_item(ctx: &egui::Context, output: mxm_keys::Output) {
+    ctx.data_mut(|d| {
+        d.get_temp_mut_or_default::<Vec<mxm_keys::Output>>(item_id())
+            .push(output)
+    });
+}
+
+fn own_keys_id() -> Id {
+    registry_id().with("own keys")
+}
+
+/// What one key does on an editor's own stops, for F1's sheet: the keys, each a job the keymap
+/// places or a word such as an arrow, and what they do.
+#[derive(Clone, Debug, PartialEq)]
+pub struct OwnLine {
+    pub keys: Vec<KeyName>,
+    pub does: String,
+}
+
+/// A key as F1's sheet names it: the key the keymap in use puts `Job` on, or the text itself.
+#[derive(Clone, Debug, PartialEq)]
+pub enum KeyName {
+    Job(mxm_keys::Job),
+    Text(String),
+}
+
+/// **An editor's own lines for F1's sheet**: a section a title and its lines, for what its jobs do
+/// on its [`item`]s and [`surface`]s, shown in place of the sheet's general *On the editor's own
+/// view*, and the jobs named on the sheet's keyboard. Given each frame the editor draws, as
+/// [`claim_chords`] is; an empty list gives the sheet's own lines back.
+pub fn own_keys(ctx: &egui::Context, sections: &[(String, Vec<OwnLine>)]) {
+    ctx.data_mut(|data| {
+        let same = data
+            .get_temp::<std::sync::Arc<[(String, Vec<OwnLine>)]>>(own_keys_id())
+            .is_some_and(|given| *given == *sections);
+        if !same {
+            data.insert_temp(own_keys_id(), std::sync::Arc::<[_]>::from(sections));
+        }
+    });
+}
+
+fn own_keys_given(ctx: &egui::Context) -> std::sync::Arc<[(String, Vec<OwnLine>)]> {
+    ctx.data(|data| data.get_temp::<std::sync::Arc<[(String, Vec<OwnLine>)]>>(own_keys_id()))
+        .unwrap_or_else(|| std::sync::Arc::from(Vec::new()))
 }
 
 /// Records the editor's own widget — a graph of points, a canvas — as one stop of the cursor that
@@ -528,7 +620,16 @@ pub fn mark_unclaimed(ui: &Ui, id: Id, rect: Rect) {
 /// cursor there. It is not a value: a step key off a verb is the language's coarse move.
 pub fn surface(ui: &Ui, response: &Response, rect: Rect) {
     let pointed = response.is_pointer_button_down_on() || response.clicked();
-    register(ui, response.id, rect, pointed, false, true);
+    register(ui, response.id, rect, pointed, Kind::Surface);
+}
+
+/// What a registered stop is.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    Value,
+    Plain,
+    Surface,
+    Item,
 }
 
 fn surface_id() -> Id {
@@ -550,7 +651,7 @@ fn push_surface(ctx: &egui::Context, output: mxm_keys::Output) {
     });
 }
 
-fn register(ui: &Ui, id: Id, rect: Rect, pointed: bool, value: bool, surface: bool) {
+fn register(ui: &Ui, id: Id, rect: Rect, pointed: bool, kind: Kind) {
     let (Some(card), Some(key)) = (
         ui.ctx().data(|d| d.get_temp::<u64>(card_id())),
         ui.ctx().data(|d| d.get_temp::<String>(scope_id())),
@@ -586,8 +687,9 @@ fn register(ui: &Ui, id: Id, rect: Rect, pointed: bool, value: bool, surface: bo
             cells: vec![rect],
             pointed,
             pointed_cell: 0,
-            value,
-            surface,
+            value: kind == Kind::Value,
+            surface: kind == Kind::Surface,
+            item: kind == Kind::Item,
         });
     });
 }
@@ -736,7 +838,14 @@ pub fn run(
     let mut open = state.sheet;
     sheet::keys(ctx, &mut open);
     let surfaces = spots.iter().any(|spot| spot.surface);
-    sheet::show(ctx, &mut open, language::engine(state).keymap(), surfaces);
+    let own = own_keys_given(ctx);
+    sheet::show(
+        ctx,
+        &mut open,
+        language::engine(state).keymap(),
+        surfaces,
+        &own,
+    );
     state.sheet = open;
 
     // **MENU closes an open menu, as BACK does** (newDAWn's owner, 2026-10-14): egui closes a
@@ -772,6 +881,7 @@ pub fn run(
         // gesture's steps, so the editor's own transaction closes too.
         let surface =
             state.bar.is_none() && current_spot(state, &spots).is_some_and(|spot| spot.surface);
+        let item = state.bar.is_none() && current_spot(state, &spots).is_some_and(|spot| spot.item);
         // The keys let go meanwhile are let go to the engine too, whose answers are nothing now: a
         // key held as the keyboard was taken (MENU opening its menu) must not be thought still
         // down, or its next press reads as the key repeating, and does nothing.
@@ -795,6 +905,10 @@ pub fn run(
             if surface {
                 for output in ended {
                     push_surface(ctx, output);
+                }
+            } else if item {
+                for output in ended {
+                    push_item(ctx, output);
                 }
             }
             for key in released {
@@ -900,7 +1014,20 @@ pub fn run(
     let on_surface = |state: &State| {
         state.bar.is_none() && current_spot(state, &spots).is_some_and(|spot| spot.surface)
     };
-    language::read(ctx, state, back_spent, &on_value, &on_surface, &mut apply);
+    let on_item = |state: &State| {
+        state.bar.is_none() && current_spot(state, &spots).is_some_and(|spot| spot.item)
+    };
+    language::read(
+        ctx,
+        state,
+        back_spent,
+        &on_value,
+        &language::Stops {
+            surface: &on_surface,
+            item: &on_item,
+        },
+        &mut apply,
+    );
 
     // In a bar, the cards keep their place but give up the keyboard, and the bar's own cursor is
     // outlined over it while the keyboard is in use.
@@ -1390,6 +1517,7 @@ mod tests {
             pointed_cell: 0,
             value: true,
             surface: false,
+            item: false,
         }
     }
 
@@ -1686,6 +1814,176 @@ mod tests {
         frame(&ctx, &mut state, &spots, press(Key::ArrowRight, modifiers));
         assert_eq!(state.parameter(), Some("gain"), "VIEW leaves the surface");
         assert!(read(&ctx).is_empty(), "and nothing more is the surface's");
+    }
+
+    /// **An item takes the actions and the verbs, and the plain arrows walk on and off it** as
+    /// they do a parameter's: ADD, DELETE, OPEN and MOVE's and DUPLICATE's steps go to the editor,
+    /// never typing a value or setting one back; off it, on a value, ADD is nothing of the item's.
+    #[test]
+    fn an_item_takes_the_actions_and_the_arrows_walk_on_and_off_it() {
+        use mxm_keys::{Action, Direction, Job, Output, Step as Size, Verb};
+        let ctx = egui::Context::default();
+        let item = |key: &str, y: f32| {
+            let mut spot = spot(1, key, 0.0, y);
+            spot.value = false;
+            spot.item = true;
+            spot
+        };
+        let spots = vec![
+            item("row 1", 0.0),
+            item("row 2", 50.0),
+            spot(1, "gain", 0.0, 100.0),
+        ];
+        let mut state = State::default();
+        state.settle(&spots[0]);
+        let keys = |events: Vec<(Key, bool)>| egui::RawInput {
+            events: events
+                .into_iter()
+                .map(|(key, pressed)| egui::Event::Key {
+                    key,
+                    physical_key: None,
+                    pressed,
+                    repeat: false,
+                    modifiers: egui::Modifiers::NONE,
+                })
+                .collect(),
+            ..Default::default()
+        };
+        const MOVE: Job = Job::Verb(Verb::Move);
+        const ADD: Job = Job::Action(Action::Add);
+
+        frame(&ctx, &mut state, &spots, keys(vec![(Key::ArrowDown, true)]));
+        assert_eq!(state.parameter(), Some("row 2"), "the arrow walks on");
+        assert!(item_outputs(&ctx).is_empty());
+
+        frame(
+            &ctx,
+            &mut state,
+            &spots,
+            keys(vec![
+                (key_of(ADD), true),
+                (key_of(ADD), false),
+                (key_of(Job::Action(Action::Delete)), true),
+            ]),
+        );
+        let acted = item_outputs(&ctx);
+        assert!(acted.contains(&Output::Action(Action::Add)), "{acted:?}");
+        assert!(acted.contains(&Output::Action(Action::Delete)), "{acted:?}");
+        assert_eq!(
+            take_value_keys(&ctx),
+            ValueKeys::default(),
+            "no value set back"
+        );
+
+        frame(
+            &ctx,
+            &mut state,
+            &spots,
+            keys(vec![
+                (key_of(MOVE), true),
+                (Key::ArrowRight, true),
+                (key_of(MOVE), false),
+            ]),
+        );
+        let moved = item_outputs(&ctx);
+        assert!(
+            moved.contains(&Output::Step {
+                verb: Verb::Move,
+                step: Size::Fine,
+                direction: Direction::Right
+            }),
+            "{moved:?}"
+        );
+        assert!(moved.contains(&Output::Finish), "{moved:?}");
+        assert_eq!(
+            state.parameter(),
+            Some("row 2"),
+            "MOVE's arrows are the item's"
+        );
+
+        frame(
+            &ctx,
+            &mut state,
+            &spots,
+            keys(vec![(key_of(DUPLICATE), true), (Key::ArrowLeft, true)]),
+        );
+        let copied = item_outputs(&ctx);
+        assert!(
+            copied.iter().any(|output| matches!(
+                output,
+                Output::Step {
+                    verb: Verb::Duplicate,
+                    ..
+                }
+            )),
+            "DUPLICATE stays armed on an item: {copied:?}"
+        );
+        frame(
+            &ctx,
+            &mut state,
+            &spots,
+            keys(vec![(key_of(DUPLICATE), false), (key_of(OUT), true)]),
+        );
+        let _ = item_outputs(&ctx);
+
+        frame(
+            &ctx,
+            &mut state,
+            &spots,
+            keys(vec![(key_of(Job::Action(Action::Open)), true)]),
+        );
+        assert_eq!(item_outputs(&ctx), vec![Output::Action(Action::Open)]);
+        assert!(
+            ctx.data(|d| d.get_temp::<(u64, String)>(type_id()))
+                .is_none(),
+            "OPEN types nothing on an item"
+        );
+
+        frame(&ctx, &mut state, &spots, keys(vec![(Key::ArrowDown, true)]));
+        assert_eq!(state.parameter(), Some("gain"), "and walks off");
+        frame(&ctx, &mut state, &spots, keys(vec![(key_of(ADD), true)]));
+        assert!(
+            item_outputs(&ctx).is_empty(),
+            "nothing is an item's off one"
+        );
+    }
+
+    /// **A surface hands back an arrow it has no use for**, and the cursor steps off it that way at
+    /// once, its target and focus with it, as from a plain stop.
+    #[test]
+    fn a_surface_hands_an_arrow_back_and_the_cursor_steps_off_it() {
+        use mxm_keys::{Direction, Output};
+        let ctx = egui::Context::default();
+        let mut graph = spot(1, "graph", 0.0, 0.0);
+        graph.value = false;
+        graph.surface = true;
+        let spots = vec![graph, spot(1, "gain", 100.0, 0.0)];
+        let mut state = State::default();
+        state.settle(&spots[0]);
+        frame(
+            &ctx,
+            &mut state,
+            &spots,
+            press(Key::ArrowRight, egui::Modifiers::NONE),
+        );
+        let read = surface_outputs(&ctx);
+        assert_eq!(
+            read,
+            vec![Output::Navigate {
+                direction: Direction::Right,
+                coarse: false
+            }]
+        );
+        assert_eq!(state.parameter(), Some("graph"));
+        state.hand_back(&ctx, Direction::Right);
+        assert_eq!(state.parameter(), Some("gain"));
+        assert_eq!(
+            ctx.data(|d| d.get_temp::<(u64, String)>(target_id())),
+            Some((1, "gain".to_owned())),
+            "the target moves in the same frame"
+        );
+        state.hand_back(&ctx, Direction::Right);
+        assert_eq!(state.parameter(), Some("gain"), "nothing further that way");
     }
 
     fn press(key: Key, modifiers: egui::Modifiers) -> egui::RawInput {
@@ -2410,7 +2708,10 @@ mod tests {
                         state,
                         false,
                         &|_| false,
-                        &|_| false,
+                        &language::Stops {
+                            surface: &|_| false,
+                            item: &|_| false,
+                        },
                         &mut |_, _| {},
                     );
                     left = ui.input(|input| {
@@ -2473,7 +2774,10 @@ mod tests {
                         state,
                         false,
                         &|_| false,
-                        &|_| false,
+                        &language::Stops {
+                            surface: &|_| false,
+                            item: &|_| false,
+                        },
                         &mut |_, _| {},
                     );
                     keys = take_value_keys(ui.ctx());
