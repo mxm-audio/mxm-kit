@@ -506,7 +506,7 @@ fn draw(
             })
         })
         .inner
-        .on_hover_text("Plays this slot's drum and selects it for editing.");
+        .on_hover_text(slots.cell_help());
     // A click, or OPEN with the cursor on it, selects the slot and strikes it: a test of its
     // sound while editing (the owner, 2026-10-26).
     if wave.clicked() || (!item && !text_editing && mxm_ui::navigation::take_type(ui, key)) {

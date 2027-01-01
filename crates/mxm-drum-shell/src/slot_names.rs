@@ -52,6 +52,10 @@ pub trait DrumSlots {
     /// The parameter IDs the host's names follow: each slot's model (its made-up name and whether
     /// it plays) and MIDI channel (whether it is a Kit slot, and which channels a Kit key sounds on).
     fn name_dependencies(&self) -> Vec<&'static str>;
+    /// What hovering a cell's waveform says, in the plugin's own words.
+    fn cell_help(&self) -> &'static str {
+        "Plays this slot's drum and selects it for editing."
+    }
 }
 
 /// Every slot's name empty: each follows its model.
