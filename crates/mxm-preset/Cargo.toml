@@ -21,7 +21,7 @@ mxm-params.workspace = true
 # hand-edited text is where the bugs live. `dirs` because user presets live under the config
 # directory and the factory set under the local data directory (`factory_dir`).
 serde      = { version = "=1.0.229", features = ["derive"] }
-serde_json = "=1.0.145"
+serde_json = "=1.0.157"
 dirs       = "=5.0.1"
 
 [dev-dependencies]

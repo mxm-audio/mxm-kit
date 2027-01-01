@@ -13,4 +13,4 @@ repository.workspace = true
 [dependencies]
 # The pins MXM Player took them at; both are already in the workspace lock file.
 serde = { version = "=1.0.229", features = ["derive"] }
-serde_json = "=1.0.145"
+serde_json = "=1.0.157"

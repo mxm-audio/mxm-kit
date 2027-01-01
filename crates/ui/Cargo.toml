@@ -31,7 +31,7 @@ egui_taffy = "=0.14.0"
 # Neither of these is an exception to the rule above: they are a serialiser and a path lookup, with
 # no window, event loop or plugin framework between them. Same versions `mxm-preset` already
 # resolves, so the tree gains nothing it did not have.
-serde_json = "=1.0.145"
+serde_json = "=1.0.157"
 dirs       = "=5.0.1"
 
 # The keyboard language's engine, for `reach`: zero dependencies, so it brings no window either.
