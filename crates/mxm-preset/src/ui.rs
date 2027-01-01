@@ -204,12 +204,38 @@ impl PresetUi {
         self.starred_first(indices)
     }
 
+    /// The bank a found preset is listed in, where one bank in a folder the plugin names has its
+    /// folder's name: a pack's factory sounds and what the user saves beside them share it. The
+    /// entry keeps its own origin, which favourites, loading and write protection go by.
+    fn pack<'a>(&'a self, entry: &Entry) -> Option<&'a Bank> {
+        let group = entry.group.as_deref()?;
+        let mut matches = self.banks.iter().filter(|bank| {
+            bank.name == group
+                && matches!(&bank.origin, Origin::Bank(key) if self.library.bank_dir(key).is_some())
+        });
+        let bank = matches.next()?;
+        matches.next().is_none().then_some(bank)
+    }
+
+    /// Whether an entry is listed in a bank: its [pack](Self::pack)'s, or its origin's.
+    fn in_bank(&self, entry: &Entry, bank: &Origin) -> bool {
+        self.pack(entry).map_or(&entry.origin, |pack| &pack.origin) == bank
+    }
+
+    /// The folder an entry is filed under in the categories pane, unless a pack's bank holds it.
+    fn category_group<'a>(&self, entry: &'a Entry) -> Option<&'a str> {
+        entry
+            .group
+            .as_deref()
+            .filter(|_| self.pack(entry).is_none())
+    }
+
     /// Whether an entry passes the filters — the bank's and the category's each only when asked,
     /// so a pane can count what the *other* pane's choice leaves.
     fn passes(&self, entry: &Entry, by_bank: bool, by_category: bool) -> bool {
         if by_bank
             && let Some(bank) = &self.bank_filter
-            && &entry.origin != bank
+            && !self.in_bank(entry, bank)
         {
             return false;
         }
@@ -245,7 +271,7 @@ impl PresetUi {
 
     /// Whether an entry is in one of the categories pane's rows. **A preset from a folder is filed
     /// under its folder only**, not also under its [`Category`], so a hundred rooms do not all
-    /// land in *FX* as well.
+    /// land in *FX* as well; one in a [pack](Self::pack)'s bank goes by its category.
     fn in_category(&self, entry: &Entry, filter: &CategoryFilter) -> bool {
         match filter {
             CategoryFilter::All => true,
@@ -253,13 +279,13 @@ impl PresetUi {
                 is_favourite(&self.favourites, &entry.name, &entry.origin)
             }
             CategoryFilter::Category(category) => {
-                entry.group.is_none()
+                self.category_group(entry).is_none()
                     && entry
                         .preset
                         .as_ref()
                         .is_some_and(|preset| preset.category == *category)
             }
-            CategoryFilter::Group(group) => entry.group.as_deref() == Some(group.as_str()),
+            CategoryFilter::Group(group) => self.category_group(entry) == Some(group.as_str()),
         }
     }
 
@@ -288,7 +314,7 @@ impl PresetUi {
             .entries
             .iter()
             .filter(|entry| self.passes(entry, true, false))
-            .filter_map(|entry| entry.group.as_deref())
+            .filter_map(|entry| self.category_group(entry))
             .collect();
         rows.extend(
             groups
@@ -676,7 +702,10 @@ fn browser(
             presets
                 .entries
                 .iter()
-                .filter(|entry| row.as_ref().is_none_or(|origin| &entry.origin == origin))
+                .filter(|entry| {
+                    row.as_ref()
+                        .is_none_or(|origin| presets.in_bank(entry, origin))
+                })
                 .filter(|entry| presets.passes(entry, false, true))
                 .count()
         })
@@ -742,6 +771,9 @@ fn browser(
         .map(|index| {
             let entry = &presets.entries[*index];
             match (entry.preset.as_ref(), entry.group.as_deref()) {
+                (Some(preset), Some(group)) if presets.pack(entry).is_some() => {
+                    format!("{group} · {}", preset.category.label())
+                }
                 (Some(_), Some(group)) => format!("{} · {group}", entry.origin.label()),
                 (Some(preset), None) => {
                     format!("{} · {}", entry.origin.label(), preset.category.label())
@@ -853,6 +885,9 @@ fn browser(
     }
     if let Some(row) = action.bank {
         presets.bank_filter = bank_rows.get(row).cloned().flatten();
+        if !presets.category_rows().contains(&presets.category_filter) {
+            presets.category_filter = CategoryFilter::All;
+        }
     }
     if let Some(row) = action.category {
         presets.category_filter = category_rows
@@ -1426,6 +1461,42 @@ mod tests {
         let rest: Vec<&String> = starred[1..].iter().collect();
         let expected: Vec<&String> = plain.iter().filter(|n| *n != "Brass").collect();
         assert_eq!(rest, expected, "everything else keeps its order");
+    }
+
+    #[test]
+    fn pack_factory_sounds_use_the_pack_bank_and_their_own_categories() {
+        let instrument = TestInstrument::new();
+        let mut preset = Preset::init(&instrument);
+        preset.name = "Grand".into();
+        preset.category = Category::Keys;
+        let library = Library::at(None)
+            .with_found(vec![crate::Found {
+                preset,
+                group: Some("Pianos".into()),
+            }])
+            .with_bank_dirs(vec![crate::BankDir {
+                key: "piano-id".into(),
+                name: "Pianos".into(),
+                dir: std::env::temp_dir().join("mxm-preset-never-written"),
+            }]);
+        let mut ui = PresetUi::at(library, &instrument);
+        ui.bank_filter = Some(Origin::Factory);
+        assert_eq!(ui.visible().len(), 3);
+        ui.bank_filter = Some(Origin::Bank("piano-id".into()));
+        assert_eq!(
+            ui.category_rows(),
+            vec![
+                CategoryFilter::All,
+                CategoryFilter::Favourites,
+                CategoryFilter::Category(Category::Keys)
+            ]
+        );
+        ui.category_filter = CategoryFilter::Category(Category::Keys);
+        assert_eq!(ui.visible(), [3]);
+        assert_eq!(ui.entries[3].origin, Origin::Factory);
+        assert_eq!(ui.exportable().1, 1);
+        ui.search = "bass".into();
+        assert!(ui.visible().is_empty());
     }
 
     /// **Presets found in a folder are factory presets filed under their folder** (the owner,

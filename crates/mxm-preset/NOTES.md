@@ -172,6 +172,13 @@ not counted under its own `Category` as well — a hundred rooms do not all land
 detail reads *Factory · Halls*. Save As still asks for a `Category`: a preset of your own is filed
 the ordinary way. `found_presets_are_factory_presets_filed_under_their_folders` holds it.
 
+**A pack's sounds share one bank with what the user saves beside them** (`PresetUi::pack`). Where
+exactly one bank in a folder the plugin names (`BankDir`) has the found preset's `group` as its name,
+the preset is listed in that bank and under its own `Category`, not under *Factory* or a row for its
+folder, and its detail reads *Pianos · Keys*. Its entry stays `Origin::Factory`: favourites, loading
+and write protection go by that. Two banks of one name are no pack, and the folder rule holds.
+`pack_factory_sounds_use_the_pack_bank_and_their_own_categories` holds it.
+
 ## Banks in full
 
 `Origin::Bank(name)` is a preset in `presets/<dir_name(name)>/`, a directory beside the user's own

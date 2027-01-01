@@ -128,8 +128,9 @@ left three mono-08 files storing low-range readings beside Mod high on.
 - A missing or unknown word (`#[serde(other)]`) reads as *Uncategorised*; **the schema stays at 1** —
   a version moves only when an older build would read something *wrong*.
 - **Every factory set carries a category per sound** (`every_factory_preset_has_a_category` or an
-  equivalent). **A found preset is filed under its folder** (`group`) instead
-  ([NOTES.md § Categories](NOTES.md#categories-in-full)).
+  equivalent). **A found preset is filed under its folder** (`group`) instead, **or, where one bank
+  of the plugin's has the folder's name, in that bank under its own category** (`PresetUi::pack`),
+  still a factory preset, never written over ([NOTES.md § Categories](NOTES.md#categories-in-full)).
 
 ## A bank is a directory here and one file on the wire
 
