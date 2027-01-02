@@ -8,6 +8,7 @@
 //! handed to the processor. Restart requests, the dirty flag and a change to the outputs in use
 //! (the MXM `IOutputsInUseHandler`, `outputs_in_use.rs`) are kept for the main thread.
 
+use crate::host_key::{IHostKeyHandler, IHostKeyHandlerTrait};
 use crate::outputs_in_use::{IOutputsInUseHandler, IOutputsInUseHandlerTrait};
 use clack_extensions::params::HostParams;
 use clack_plugin::host::HostSharedHandle;
@@ -45,6 +46,8 @@ pub(crate) struct HandlerState {
     pub dirty: AtomicBool,
     /// Whether the plugin said its outputs in use may have changed.
     pub outputs_changed: AtomicBool,
+    /// Whether the plugin said it may now want the host's key, or no longer.
+    pub host_key_changed: AtomicBool,
     /// Edits the full queue turned away.
     pub lost_edits: AtomicU32,
 }
@@ -68,6 +71,7 @@ impl HandlerState {
             restart: AtomicI32::new(0),
             dirty: AtomicBool::new(false),
             outputs_changed: AtomicBool::new(false),
+            host_key_changed: AtomicBool::new(false),
             lost_edits: AtomicU32::new(0),
         };
         (Arc::new(state), consumer)
@@ -109,7 +113,12 @@ impl ComponentHandler {
 }
 
 impl Class for ComponentHandler {
-    type Interfaces = (IComponentHandler, IComponentHandler2, IOutputsInUseHandler);
+    type Interfaces = (
+        IComponentHandler,
+        IComponentHandler2,
+        IOutputsInUseHandler,
+        IHostKeyHandler,
+    );
 }
 
 impl IComponentHandlerTrait for ComponentHandler {
@@ -152,6 +161,15 @@ impl IComponentHandler2Trait for ComponentHandler {
     }
 
     unsafe fn finishGroupEdit(&self) -> tresult {
+        kResultOk
+    }
+}
+
+impl IHostKeyHandlerTrait for ComponentHandler {
+    unsafe fn hostKeyWantedChanged(&self) -> tresult {
+        // Kept for the main thread, where the host is told.
+        self.state.host_key_changed.store(true, Ordering::Release);
+        self.state.call_back();
         kResultOk
     }
 }

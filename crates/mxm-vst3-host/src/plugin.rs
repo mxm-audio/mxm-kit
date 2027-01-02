@@ -15,6 +15,7 @@ use crate::component::{Bus, Component, Layout};
 use crate::events::{EventList, note_expression, note_off, note_on, poly_pressure};
 use crate::gui::Editor;
 use crate::handler::{Edit, HandlerState};
+use crate::host_key::{HostHostKey, IHostKey, PluginHostKey, PluginHostKeyImpl};
 use crate::module::{ClassInfo, Module};
 use crate::outputs_in_use::{
     HostOutputsInUse, IOutputsInUse, PluginOutputsInUse, PluginOutputsInUseImpl,
@@ -106,6 +107,10 @@ impl Plugin for Vst3Plugin {
         if shared.is_some_and(|shared| shared.reports_outputs) {
             builder.register::<PluginOutputsInUse>();
         }
+        // Only a plugin that names a key parameter (`host_key.rs`).
+        if shared.is_some_and(|shared| shared.host_key.is_some()) {
+            builder.register::<PluginHostKey>();
+        }
         // Only a plugin whose component offers ARA's binding (`ara.rs`).
         if shared.is_some_and(|shared| shared.ara.is_some()) {
             builder.register::<crate::ara::PluginAra>();
@@ -139,6 +144,8 @@ pub(crate) struct Shared<'a> {
     /// Whether the plugin offers the MXM `IOutputsInUse` and answers it, so the CLAP extension is
     /// offered.
     reports_outputs: bool,
+    /// The parameter the plugin names for the host's key (`host_key.rs`), read once at `init`.
+    host_key: Option<ParamID>,
     /// The component's ARA entry points, so ARA's CLAP extension is offered (`ara.rs`).
     pub(crate) ara: Option<crate::ara::EntryPoints>,
     /// The processor's tail, read on the main thread at activation, for `tail.get` on the audio
@@ -166,6 +173,12 @@ fn offered(mut layout: Layout, instrument: bool) -> Layout {
 }
 
 /// The plugin's MXM `IOutputsInUse`, on its component or else its controller.
+fn host_key_interface(vst: &Component) -> Option<ComPtr<IHostKey>> {
+    vst.component
+        .cast::<IHostKey>()
+        .or_else(|| vst.controller.as_ref()?.cast::<IHostKey>())
+}
+
 fn outputs_interface(vst: &Component) -> Option<ComPtr<IOutputsInUse>> {
     vst.component
         .cast::<IOutputsInUse>()
@@ -221,10 +234,14 @@ pub(crate) fn create<'a>(
     // SAFETY: on the main thread.
     let reports_outputs = outputs_interface(&vst)
         .is_some_and(|plugin| unsafe { crate::outputs_in_use::read(&plugin) }.is_some());
+    // SAFETY: on the main thread.
+    let host_key =
+        host_key_interface(&vst).and_then(|plugin| unsafe { crate::host_key::param(&plugin) });
     let ara = crate::ara::entry_points(&vst.component);
     let shared = Shared {
         _host: host.shared(),
         reports_outputs,
+        host_key,
         ara,
         vst,
         handler,
@@ -442,6 +459,15 @@ impl<'a> PluginMainThread<'a, Shared<'a>> for MainThread<'a> {
         {
             outputs.changed(&mut self.host);
         }
+        if self
+            .shared
+            .handler
+            .host_key_changed
+            .swap(false, Ordering::AcqRel)
+            && let Some(key) = self.host.shared().get_extension::<HostHostKey>()
+        {
+            key.changed(&mut self.host);
+        }
         self.service_editor();
     }
 }
@@ -552,6 +578,18 @@ fn describe(layout: &Layout, configuration: &Configuration) -> AudioPortsConfigu
         output_port_count: layout.output_ports_in(configuration.main_only).count() as u32,
         main_input: main(&layout.inputs, layout.main_input),
         main_output: main(&layout.outputs, layout.main_output),
+    }
+}
+
+impl PluginHostKeyImpl for MainThread<'_> {
+    fn key_param(&mut self) -> Option<u32> {
+        self.shared.host_key
+    }
+
+    fn key_wanted(&mut self) -> bool {
+        host_key_interface(&self.shared.vst)
+            // SAFETY: on the main thread, as CLAP calls this.
+            .is_some_and(|plugin| unsafe { crate::host_key::wanted(&plugin) })
     }
 }
 

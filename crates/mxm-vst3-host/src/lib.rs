@@ -28,6 +28,7 @@
 //! | `render` | the process mode, realtime or offline |
 //! | `gui` | `IPlugView`: embedded, or floating in a window of this crate's |
 //! | MXM `dk.mxm.outputs-in-use/1` | MXM `IOutputsInUse` on the component, `IOutputsInUseHandler` on the handler (`outputs_in_use.rs`) |
+//! | MXM `dk.mxm.host-key/1` | MXM `IHostKey` on the component, `IHostKeyHandler` on the handler (`host_key.rs`) |
 //! | ARA's factory `org.ara-audio.ara.factory/2`, each plugin's `ARAFactory` and id | the "ARA Main Factory Class" classes (`IMainFactory`), each paired with the audio class of its name (`ara.rs`) |
 //! | ARA's plugin extension `org.ara-audio.ara.pluginextension/2`; the feature `ara:supported` | the component's `IPlugInEntryPoint2` (binding with roles) and `IPlugInEntryPoint` (its factory) |
 //!
@@ -68,6 +69,7 @@ mod entry;
 mod events;
 mod gui;
 mod handler;
+mod host_key;
 mod host_objects;
 mod module;
 mod module_info;

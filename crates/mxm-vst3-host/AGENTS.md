@@ -27,6 +27,9 @@ CLAP to VST3, is the table in `src/lib.rs`.
 - `outputs_in_use.rs`: the MXM outputs in use, VST3 to CLAP: its own copy of the interfaces
   `IOutputsInUse` and `IOutputsInUseHandler`, and of the CLAP extension `dk.mxm.outputs-in-use/1`
   (the kit's `docs/plugin-conventions.md`, *Outputs in use*).
+- `host_key.rs`: the MXM host key, VST3 to CLAP: its own copy of `IHostKey` and `IHostKeyHandler`
+  and of the CLAP extension `dk.mxm.host-key/1` (the conventions, *The host's key*); the key's
+  parameter id is read once at `init`.
 - `ara.rs`: ARA (Celemony's Audio Random Access, SDK 2.3), VST3 to CLAP: its own copy of
   `ARAVST3.h`'s `IMainFactory`, `IPlugInEntryPoint` and `IPlugInEntryPoint2`, and of `ARACLAP.h`'s
   factory and plugin extension; ARA's own types opaque pointers, so no ARA crate.

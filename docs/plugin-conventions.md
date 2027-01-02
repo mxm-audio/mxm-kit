@@ -989,6 +989,58 @@ DECLARE_CLASS_IID (IOutputsInUseHandler, 0x30EA7F50, 0x4E3D0C7E, 0x498B4086, 0xC
   set their output back to stereo out").
 - newDAWn is the host that reads it (its `plans/plan-track-groups.md`, *G8*).
 
+## The host's key
+
+A plugin that plays by the song's key (MXM Pad Sampler playing one pad up a scale) takes it from
+the host, which writes it into one hidden parameter the plugin names (the owner, 2027-01-01: "When
+the sampler is used from newdawn it must take newdawns scale settings into considderation").
+Neither CLAP nor VST3 carries a song's key, so this is an MXM CLAP extension and an MXM pair of
+VST3 interfaces, served through the nice-plug fork's `ClapPlugin::host_key` and
+`Vst3Plugin::host_key` (its `PATCHES.md`, *The host's musical key*); `mxm-vst3-host` turns the VST3
+interfaces into the CLAP extension. The plan is ops' `plans/plan-mxm-pad-sampler-scale.md`.
+
+**The extension, `dk.mxm.host-key/1`**, as C:
+
+```c
+typedef struct dk_mxm_plugin_host_key {
+   // [main-thread] The id of the parameter the host writes its key to, as `params` gives it.
+   // False when there is none.
+   bool(CLAP_ABI *param)(const clap_plugin_t *plugin, clap_id *id);
+   // [main-thread] Whether the plugin plays by the key now.
+   bool(CLAP_ABI *wanted)(const clap_plugin_t *plugin);
+} dk_mxm_plugin_host_key_t;
+
+typedef struct dk_mxm_host_host_key {
+   // [main-thread] `wanted` may have changed: ask again.
+   void(CLAP_ABI *changed)(const clap_host_t *host);
+} dk_mxm_host_host_key_t;
+```
+
+**The VST3 interfaces**, `MXM::IHostKey` on the component (`getHostKeyParam (ParamID*)`,
+`isHostKeyWanted ()` answering `kResultTrue` or `kResultFalse`; `DECLARE_CLASS_IID (IHostKey,
+0x4243E0CA, 0xC9BF4C51, 0x86681CDC, 0xF57B7B7D)`) and `MXM::IHostKeyHandler` on the host's
+`IComponentHandler` (`hostKeyWantedChanged ()`; `0xBF7619FC, 0x028A456C, 0x9340F64F,
+0x27ECA2F0`). nice-plug offers `IHostKey` on every plugin; one with no key answers
+`kNotImplemented`.
+
+- **The parameter** is stepped, 0 to 49 152: 0 is no key, else `1 + tonic * 4096 + mask`, tonic 0
+  (C) to 11 (B), mask the scale's twelve notes counted up from the tonic, bit 0 (the tonic) set.
+  Its CLAP value is the step, its VST3 value `step / 49 152`; nice-plug's `encode_host_key` and
+  `decode_host_key` are the one conversion. A chromatic song is no key.
+- **It is the host's alone**: hidden, not automatable, an instance setting to mxm-preset, and in
+  no saved state: nice-plug leaves it out on write and ignores it on restore, and the plugin's own
+  state code does too, so no load puts an old key over the live one. VST3's processor owns it; a
+  controller's write is ignored. A new instance has no key until the host writes one, so another
+  host plays it with none.
+- **When the host writes it**: at the first frame of every block, the key at the playhead, to every
+  plugin that offers the extension (it splits no block); and inside a block, at a key change's
+  frame before the notes there, only while `wanted` is true and only when a note-on follows. So a
+  plugin takes a note's key from the value in force at its frame. A note on the very frame the
+  plugin starts to want the key plays in the key at the block's start.
+- **The plugin tells the host** when `wanted` changes: after a parameter it follows changes, a
+  state load, or a GUI transaction, as the outputs in use are told.
+- newDAWn is the host that writes it.
+
 ## Realtime rules for `process()`
 
 Non-negotiable, and the source of most "fine in tests, crackles in the DAW" bugs:
